@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -25,8 +26,9 @@ public class DriverController {
 
     private final DriverService driverService;
 
-    @Operation(summary = "Tạo mới tài xế", description = "Thêm tài xế mới kèm thông tin xe, biển số, kinh nghiệm và chat ID telegram")
+    @Operation(summary = "Tạo mới tài xế (Chỉ Admin)", description = "Thêm tài xế mới kèm thông tin xe, biển số, kinh nghiệm và chat ID telegram")
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<DriverResponse>> createDriver(@RequestBody DriverRequest request) {
         if (request.getLicensePlate() != null) {
             request.setLicensePlate(com.example.trunganhcar.util.LicensePlateUtils.formatLicensePlate(request.getLicensePlate()));
@@ -36,8 +38,9 @@ public class DriverController {
                 .body(ApiResponse.created("Tạo mới tài xế thành công", response));
     }
 
-    @Operation(summary = "Lấy danh sách tài xế", description = "Xem toàn bộ tài xế trong hệ thống, có thể lọc theo isActive=true/false")
+    @Operation(summary = "Lấy danh sách tài xế (Chỉ Admin)", description = "Xem toàn bộ tài xế trong hệ thống, có thể lọc theo isActive=true/false")
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<DriverResponse>>> getAllDrivers(
             @Parameter(description = "Lọc theo trạng thái hoạt động (true/false)")
             @RequestParam(required = false) Boolean isActive) {
@@ -45,15 +48,17 @@ public class DriverController {
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
-    @Operation(summary = "Lấy chi tiết tài xế", description = "Lấy thông tin tài xế theo ID")
+    @Operation(summary = "Lấy chi tiết tài xế (Chỉ Admin)", description = "Lấy thông tin tài xế theo ID")
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<DriverResponse>> getDriverById(@PathVariable Long id) {
         DriverResponse response = driverService.getDriverById(id);
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
-    @Operation(summary = "Cập nhật tài xế", description = "Cập nhật thông tin cá nhân, phương tiện, biển số hoặc trạng thái tài xế")
+    @Operation(summary = "Cập nhật tài xế (Chỉ Admin)", description = "Cập nhật thông tin cá nhân, phương tiện, biển số hoặc trạng thái tài xế")
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<DriverResponse>> updateDriver(
             @PathVariable Long id,
             @RequestBody DriverRequest request) {
@@ -64,8 +69,8 @@ public class DriverController {
         return ResponseEntity.ok(ApiResponse.success("Cập nhật thông tin tài xế thành công", response));
     }
 
-    @Operation(summary = "Lấy lịch trình tài xế theo ngày", 
-               description = "Lấy danh sách các chuyến bận (busy_trips) và các khung giờ còn trống (available_slots) của tài xế theo ngày được chọn")
+    @Operation(summary = "Lấy lịch trình tài xế theo ngày (Công khai cho Khách hàng)", 
+               description = "Khách hàng tra cứu danh sách các chuyến bận (busy_trips) và các khung giờ còn trống (available_slots) của tài xế theo ngày được chọn để đặt xe")
     @GetMapping("/{id}/schedule")
     public ResponseEntity<ApiResponse<DriverScheduleResponse>> getDriverSchedule(
             @Parameter(description = "ID của tài xế", example = "1")
@@ -76,8 +81,9 @@ public class DriverController {
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
-    @Operation(summary = "Xóa tài xế", description = "Xóa tài xế khỏi hệ thống theo ID")
+    @Operation(summary = "Xóa tài xế (Chỉ Admin)", description = "Xóa tài xế khỏi hệ thống theo ID")
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteDriver(@PathVariable Long id) {
         driverService.deleteDriver(id);
         return ResponseEntity.ok(ApiResponse.success("Xóa tài xế thành công", null));

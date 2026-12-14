@@ -33,11 +33,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             if (StringUtils.hasText(jwt) && jwtTokenProvider.validateToken(jwt)) {
                 Long driverId = jwtTokenProvider.getDriverIdFromToken(jwt);
+                String role = jwtTokenProvider.getRoleFromToken(jwt);
 
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                         driverId,
                         null,
-                        Collections.singletonList(new SimpleGrantedAuthority("ROLE_DRIVER"))
+                        Collections.singletonList(new SimpleGrantedAuthority(role))
                 );
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 

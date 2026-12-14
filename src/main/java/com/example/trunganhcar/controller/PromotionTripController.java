@@ -14,6 +14,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -26,15 +27,16 @@ public class PromotionTripController {
 
     private final PromotionTripService promotionTripService;
 
-    @Operation(summary = "Tạo mới gói cước chuyến cố định quảng cáo", description = "Thêm gói cước chuyến cố định mới (VD: Đưa Đón Sân Bay Nội Bài)")
+    @Operation(summary = "Tạo mới gói cước chuyến cố định quảng cáo (Chỉ Admin)", description = "Thêm gói cước chuyến cố định mới (VD: Đưa Đón Sân Bay Nội Bài)")
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<PromotionTripResponse>> createPromotionTrip(@RequestBody PromotionTripRequest request) {
         PromotionTripResponse response = promotionTripService.createPromotionTrip(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created("Tạo mới gói cước cố định thành công", response));
     }
 
-    @Operation(summary = "Lấy danh sách các gói cước chuyến cố định (Tối đa 3 gói theo displayOrder)", 
+    @Operation(summary = "Lấy danh sách các gói cước chuyến cố định (Công khai, tối đa 3 gói theo displayOrder)", 
                description = "Lấy ra tối đa 3 gói cước chuyến cố định đang hoạt động, sắp xếp theo displayOrder tăng dần để hiển thị trang chủ")
     @GetMapping
     public ResponseEntity<ApiResponse<List<PromotionTripResponse>>> getPromotionTrips(
@@ -44,9 +46,10 @@ public class PromotionTripController {
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
-    @Operation(summary = "Lấy danh sách tất cả gói cước chuyến cố định (Quản trị, có phân trang)", 
+    @Operation(summary = "Lấy danh sách tất cả gói cước chuyến cố định (Chỉ Admin, có phân trang)", 
                description = "Lấy danh sách toàn bộ các gói cước có phân trang (page, size, sort).")
     @GetMapping("/all")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<PromotionTripResponse>>> getAllPromotionTrips(
             @Parameter(description = "Lọc theo trạng thái hoạt động (true: đang chạy, false: ẩn)")
             @RequestParam(required = false) Boolean isActive,
@@ -55,22 +58,23 @@ public class PromotionTripController {
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
-    @Operation(summary = "Lấy chi tiết gói cước theo ID")
+    @Operation(summary = "Lấy chi tiết gói cước theo ID (Công khai)")
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<PromotionTripResponse>> getPromotionTripById(@PathVariable Long id) {
         PromotionTripResponse response = promotionTripService.getPromotionTripById(id);
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
-    @Operation(summary = "Lấy chi tiết gói cước theo Slug (Dùng cho Landing page)")
+    @Operation(summary = "Lấy chi tiết gói cước theo Slug (Công khai, dùng cho Landing page)")
     @GetMapping("/slug/{slug}")
     public ResponseEntity<ApiResponse<PromotionTripResponse>> getPromotionTripBySlug(@PathVariable String slug) {
         PromotionTripResponse response = promotionTripService.getPromotionTripBySlug(slug);
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
-    @Operation(summary = "Cập nhật thông tin gói cước chuyến cố định")
+    @Operation(summary = "Cập nhật thông tin gói cước chuyến cố định (Chỉ Admin)")
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<PromotionTripResponse>> updatePromotionTrip(
             @PathVariable Long id,
             @RequestBody PromotionTripRequest request) {
@@ -78,8 +82,9 @@ public class PromotionTripController {
         return ResponseEntity.ok(ApiResponse.success("Cập nhật gói cước thành công", response));
     }
 
-    @Operation(summary = "Xóa gói cước chuyến cố định")
+    @Operation(summary = "Xóa gói cước chuyến cố định (Chỉ Admin)")
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deletePromotionTrip(@PathVariable Long id) {
         promotionTripService.deletePromotionTrip(id);
         return ResponseEntity.ok(ApiResponse.success("Xóa gói cước thành công", null));

@@ -27,6 +27,7 @@ public class DriverResponse {
     private String avatarUrl;
     private Double rating;
     private Boolean isActive;
+    private String role;
 
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime createdAt;
@@ -49,6 +50,7 @@ public class DriverResponse {
                 .avatarUrl(driver.getAvatarUrl())
                 .rating(driver.getRating())
                 .isActive(driver.getIsActive())
+                .role(driver.getRole() != null ? driver.getRole().name() : "ROLE_DRIVER")
                 .createdAt(driver.getCreatedAt())
                 .updatedAt(driver.getUpdatedAt())
                 .build();

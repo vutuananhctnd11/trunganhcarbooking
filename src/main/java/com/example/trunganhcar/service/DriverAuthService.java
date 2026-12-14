@@ -5,6 +5,7 @@ import com.example.trunganhcar.dto.DriverLoginRequest;
 import com.example.trunganhcar.dto.DriverRegisterRequest;
 import com.example.trunganhcar.dto.DriverResponse;
 import com.example.trunganhcar.entity.Driver;
+import com.example.trunganhcar.enums.Role;
 import com.example.trunganhcar.exception.CustomException;
 import com.example.trunganhcar.exception.ErrorCode;
 import com.example.trunganhcar.repository.DriverRepository;
@@ -69,13 +70,14 @@ public class DriverAuthService {
                 .password(passwordEncoder.encode(request.getPassword().trim()))
                 .experienceYears(1)
                 .rating(5.0)
+                .role(Role.ROLE_DRIVER)
                 .isActive(true)
                 .build();
 
         Driver saved = driverRepository.save(driver);
         log.info("Đăng ký tài xế thành công ID: {}", saved.getId());
 
-        String token = jwtTokenProvider.generateToken(saved.getId(), saved.getPhone(), saved.getFullName());
+        String token = jwtTokenProvider.generateToken(saved.getId(), saved.getPhone(), saved.getFullName(), saved.getRole().name());
 
         return DriverAuthResponse.builder()
                 .token(token)
@@ -99,7 +101,51 @@ public class DriverAuthService {
             throw new CustomException(ErrorCode.INVALID_CREDENTIALS);
         }
 
-        String token = jwtTokenProvider.generateToken(driver.getId(), driver.getPhone(), driver.getFullName());
+        String token = jwtTokenProvider.generateToken(driver.getId(), driver.getPhone(), driver.getFullName(), driver.getRole().name());
+
+        return DriverAuthResponse.builder()
+                .token(token)
+                .tokenType("Bearer")
+                .driver(DriverResponse.fromEntity(driver))
+                .build();
+    }
+
+    /**
+     * Đăng nhập Admin
+     */
+    @Transactional
+    public DriverAuthResponse loginAdmin(DriverLoginRequest request) {
+        String inputPhone = request.getPhone() != null ? request.getPhone().trim() : "";
+        String cleanPhone = inputPhone.replaceAll("[^0-9]", "");
+        log.info("Xử lý đăng nhập Admin: {}", inputPhone);
+
+        Driver driver = driverRepository.findByPhone(cleanPhone.isBlank() ? inputPhone : cleanPhone).orElse(null);
+
+        // Tạo tài khoản admin mặc định nếu chưa tồn tại
+        if (driver == null && ("admin".equalsIgnoreCase(inputPhone) || "0999999999".equals(cleanPhone))) {
+            driver = Driver.builder()
+                    .fullName("Quản trị viên (Admin)")
+                    .phone(cleanPhone.isBlank() ? "0999999999" : cleanPhone)
+                    .password(passwordEncoder.encode("admin123"))
+                    .role(Role.ROLE_ADMIN)
+                    .isActive(true)
+                    .build();
+            driver = driverRepository.save(driver);
+        }
+
+        if (driver == null) {
+            throw new CustomException(ErrorCode.INVALID_CREDENTIALS);
+        }
+
+        if (driver.getRole() != Role.ROLE_ADMIN) {
+            throw new CustomException(ErrorCode.FORBIDDEN, "Tài khoản không có quyền Quản trị viên (Admin)!");
+        }
+
+        if (driver.getPassword() == null || !passwordEncoder.matches(request.getPassword(), driver.getPassword())) {
+            throw new CustomException(ErrorCode.INVALID_CREDENTIALS);
+        }
+
+        String token = jwtTokenProvider.generateToken(driver.getId(), driver.getPhone(), driver.getFullName(), driver.getRole().name());
 
         return DriverAuthResponse.builder()
                 .token(token)
@@ -125,17 +171,45 @@ public class DriverAuthService {
                     .licensePlate("30K - 868.86")
                     .experienceYears(5)
                     .rating(5.0)
+                    .role(Role.ROLE_DRIVER)
                     .isActive(true)
                     .build();
             return driverRepository.save(newDemo);
         });
 
-        String token = jwtTokenProvider.generateToken(driver.getId(), driver.getPhone(), driver.getFullName());
+        String token = jwtTokenProvider.generateToken(driver.getId(), driver.getPhone(), driver.getFullName(), driver.getRole().name());
 
         return DriverAuthResponse.builder()
                 .token(token)
                 .tokenType("Bearer")
                 .driver(DriverResponse.fromEntity(driver))
+                .build();
+    }
+
+    /**
+     * Đăng nhập nhanh Admin mẫu (Nút test admin)
+     */
+    @Transactional
+    public DriverAuthResponse loginDemoAdmin() {
+        log.info("Xử lý đăng nhập nhanh Admin mẫu...");
+
+        Driver admin = driverRepository.findByPhone("0999999999").orElseGet(() -> {
+            Driver newAdmin = Driver.builder()
+                    .fullName("Quản trị viên hệ thống")
+                    .phone("0999999999")
+                    .password(passwordEncoder.encode("admin123"))
+                    .role(Role.ROLE_ADMIN)
+                    .isActive(true)
+                    .build();
+            return driverRepository.save(newAdmin);
+        });
+
+        String token = jwtTokenProvider.generateToken(admin.getId(), admin.getPhone(), admin.getFullName(), admin.getRole().name());
+
+        return DriverAuthResponse.builder()
+                .token(token)
+                .tokenType("Bearer")
+                .driver(DriverResponse.fromEntity(admin))
                 .build();
     }
 }

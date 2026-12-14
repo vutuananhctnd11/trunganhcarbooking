@@ -70,6 +70,15 @@ public class Driver {
     @Builder.Default
     private Boolean isActive = true;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", length = 30)
+    @Builder.Default
+    private com.example.trunganhcar.enums.Role role = com.example.trunganhcar.enums.Role.ROLE_DRIVER;
+
+    public com.example.trunganhcar.enums.Role getRole() {
+        return role != null ? role : com.example.trunganhcar.enums.Role.ROLE_DRIVER;
+    }
+
     @CreatedDate
     @Column(name = "created_at", updatable = false, nullable = true)
     private LocalDateTime createdAt;

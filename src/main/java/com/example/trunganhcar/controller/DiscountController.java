@@ -12,6 +12,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "8. Discount / Voucher APIs", description = "Các API Quản lý và Áp dụng mã giảm giá / Voucher")
@@ -22,16 +23,18 @@ public class DiscountController {
 
     private final DiscountService discountService;
 
-    @Operation(summary = "Tạo mới mã giảm giá", description = "Tạo mã giảm giá mới (theo số tiền cố định FIXED_AMOUNT hoặc theo phần trăm PERCENTAGE)")
+    @Operation(summary = "Tạo mới mã giảm giá (Chỉ Admin)", description = "Tạo mã giảm giá mới (theo số tiền cố định FIXED_AMOUNT hoặc theo phần trăm PERCENTAGE)")
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<DiscountResponse>> createDiscount(@RequestBody DiscountRequest request) {
         DiscountResponse response = discountService.createDiscount(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created("Tạo mới mã giảm giá thành công", response));
     }
 
-    @Operation(summary = "Lấy danh sách mã giảm giá (Phân trang)", description = "Xem danh sách mã giảm giá trong hệ thống, hỗ trợ lọc theo trạng thái hoạt động")
+    @Operation(summary = "Lấy danh sách mã giảm giá (Chỉ Admin, phân trang)", description = "Xem danh sách mã giảm giá trong hệ thống, hỗ trợ lọc theo trạng thái hoạt động")
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<DiscountResponse>>> getAllDiscounts(
             @Parameter(description = "Lọc theo trạng thái hoạt động (true/false)")
             @RequestParam(required = false) Boolean isActive,
@@ -40,21 +43,23 @@ public class DiscountController {
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
-    @Operation(summary = "Lấy chi tiết mã giảm giá theo ID")
+    @Operation(summary = "Lấy chi tiết mã giảm giá theo ID (Chỉ Admin)")
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<DiscountResponse>> getDiscountById(@PathVariable Long id) {
         DiscountResponse response = discountService.getDiscountById(id);
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
-    @Operation(summary = "Lấy chi tiết mã giảm giá theo Code", description = "Tìm kiếm thông tin mã giảm giá bằng mã code")
+    @Operation(summary = "Lấy chi tiết mã giảm giá theo Code (Chỉ Admin)", description = "Tìm kiếm thông tin mã giảm giá bằng mã code")
     @GetMapping("/code/{code}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<DiscountResponse>> getDiscountByCode(@PathVariable String code) {
         DiscountResponse response = discountService.getDiscountByCode(code);
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
-    @Operation(summary = "Kiểm tra và tính tiền giảm giá khi đặt xe", 
+    @Operation(summary = "Kiểm tra và tính tiền giảm giá khi đặt xe (Công khai cho Khách hàng)", 
                description = "Frontend gọi API này khi khách hàng nhập mã giảm giá để kiểm tra tính hợp lệ và lấy số tiền được giảm")
     @PostMapping("/validate")
     public ResponseEntity<ApiResponse<DiscountValidateResponse>> validateDiscount(@RequestBody DiscountValidateRequest request) {
@@ -62,8 +67,9 @@ public class DiscountController {
         return ResponseEntity.ok(ApiResponse.success("Mã giảm giá hợp lệ", response));
     }
 
-    @Operation(summary = "Cập nhật mã giảm giá")
+    @Operation(summary = "Cập nhật mã giảm giá (Chỉ Admin)")
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<DiscountResponse>> updateDiscount(
             @PathVariable Long id,
             @RequestBody DiscountRequest request) {
@@ -71,11 +77,11 @@ public class DiscountController {
         return ResponseEntity.ok(ApiResponse.success("Cập nhật mã giảm giá thành công", response));
     }
 
-    @Operation(summary = "Xóa mã giảm giá")
+    @Operation(summary = "Xóa mã giảm giá (Chỉ Admin)")
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteDiscount(@PathVariable Long id) {
         discountService.deleteDiscount(id);
         return ResponseEntity.ok(ApiResponse.success("Xóa mã giảm giá thành công", null));
     }
 }
-

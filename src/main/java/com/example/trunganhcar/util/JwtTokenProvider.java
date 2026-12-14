@@ -26,20 +26,51 @@ public class JwtTokenProvider {
     }
 
     /**
-     * Sinh JWT Token cho tài xế
+     * Sinh JWT Token cho người dùng kèm Role
      */
-    public String generateToken(Long driverId, String phone, String fullName) {
+    public String generateToken(Long driverId, String phone, String fullName, String role) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + expirationMs);
+
+        String normalizedRole = (role != null && !role.isBlank()) ? role : "ROLE_DRIVER";
+        if (!normalizedRole.startsWith("ROLE_")) {
+            normalizedRole = "ROLE_" + normalizedRole;
+        }
 
         return Jwts.builder()
                 .subject(String.valueOf(driverId))
                 .claim("phone", phone)
                 .claim("name", fullName)
+                .claim("role", normalizedRole)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(key)
                 .compact();
+    }
+
+    /**
+     * Sinh JWT Token cho tài xế (mặc định ROLE_DRIVER)
+     */
+    public String generateToken(Long driverId, String phone, String fullName) {
+        return generateToken(driverId, phone, fullName, "ROLE_DRIVER");
+    }
+
+    /**
+     * Lấy Role từ Token
+     */
+    public String getRoleFromToken(String token) {
+        try {
+            Claims claims = Jwts.parser()
+                    .verifyWith(key)
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+
+            String role = claims.get("role", String.class);
+            return (role != null && !role.isBlank()) ? role : "ROLE_DRIVER";
+        } catch (Exception e) {
+            return "ROLE_DRIVER";
+        }
     }
 
     /**
