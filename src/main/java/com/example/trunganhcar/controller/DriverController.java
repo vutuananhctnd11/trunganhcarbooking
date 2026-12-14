@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.List;
 
-@Tag(name = "4. Driver Management APIs", description = "Các API CRUD quản lý thông tin tài xế và phương tiện")
+@Tag(name = "4. Driver Management APIs", description = "Các API CRUD quản lý thông tin tài xế và phê duyệt tài khoản tài xế")
 @RestController
 @RequestMapping("/api/v1/drivers")
 @RequiredArgsConstructor
@@ -39,12 +39,32 @@ public class DriverController {
     }
 
     @Operation(summary = "Lấy danh sách tài xế (Chỉ Admin)", description = "Xem toàn bộ tài xế trong hệ thống, có thể lọc theo isActive=true/false")
+    @Operation(summary = "Phê duyệt tài khoản tài xế", description = "Admin phê duyệt tài xế đăng ký mới, chuyển trạng thái sang APPROVED và kích hoạt tài khoản")
+    @PostMapping("/{id}/approve")
+    public ResponseEntity<ApiResponse<DriverResponse>> approveDriver(@PathVariable Long id) {
+        DriverResponse response = driverService.approveDriver(id);
+        return ResponseEntity.ok(ApiResponse.success("Phê duyệt tài xế thành công", response));
+    }
+
+    @Operation(summary = "Từ chối phê duyệt tài khoản tài xế", description = "Admin từ chối tài xế đăng ký kèm lý do từ chối")
+    @PostMapping("/{id}/reject")
+    public ResponseEntity<ApiResponse<DriverResponse>> rejectDriver(
+            @PathVariable Long id,
+            @RequestBody(required = false) DriverRejectRequest request) {
+        String reason = request != null ? request.getReason() : null;
+        DriverResponse response = driverService.rejectDriver(id, reason);
+        return ResponseEntity.ok(ApiResponse.success("Đã từ chối tài xế", response));
+    }
+
+    @Operation(summary = "Lấy danh sách tài xế", description = "Xem toàn bộ tài xế trong hệ thống, có thể lọc theo isActive=true/false hoặc approvalStatus (PENDING, APPROVED, REJECTED)")
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<DriverResponse>>> getAllDrivers(
             @Parameter(description = "Lọc theo trạng thái hoạt động (true/false)")
-            @RequestParam(required = false) Boolean isActive) {
-        List<DriverResponse> response = driverService.getAllDrivers(isActive);
+            @RequestParam(required = false) Boolean isActive,
+            @Parameter(description = "Lọc theo trạng thái phê duyệt (PENDING, APPROVED, REJECTED)")
+            @RequestParam(required = false) String approvalStatus) {
+        List<DriverResponse> response = driverService.getAllDrivers(isActive, approvalStatus);
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
@@ -69,7 +89,7 @@ public class DriverController {
         return ResponseEntity.ok(ApiResponse.success("Cập nhật thông tin tài xế thành công", response));
     }
 
-    @Operation(summary = "Lấy lịch trình tài xế theo ngày (Công khai cho Khách hàng)", 
+    @Operation(summary = "Lấy lịch trình tài xế theo ngày (Công khai cho Khách hàng)",
                description = "Khách hàng tra cứu danh sách các chuyến bận (busy_trips) và các khung giờ còn trống (available_slots) của tài xế theo ngày được chọn để đặt xe")
     @GetMapping("/{id}/schedule")
     public ResponseEntity<ApiResponse<DriverScheduleResponse>> getDriverSchedule(
