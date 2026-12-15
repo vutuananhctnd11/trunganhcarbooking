@@ -1,16 +1,16 @@
 package com.example.trunganhcar.service;
 
+import com.example.trunganhcar.config.TelegramProperties;
 import com.example.trunganhcar.dto.BookingRequest;
 import com.example.trunganhcar.dto.DiscountValidateResponse;
 import com.example.trunganhcar.dto.TripAvailabilityRequest;
 import com.example.trunganhcar.dto.TripAvailabilityResponse;
 import com.example.trunganhcar.dto.TripResponse;
-import com.example.trunganhcar.entity.Discount;
 import com.example.trunganhcar.entity.Driver;
 import com.example.trunganhcar.entity.Trip;
 import com.example.trunganhcar.enums.TripStatus;
 import com.example.trunganhcar.exception.CustomException;
-import com.example.trunganhcar.repository.DiscountRepository;
+import com.example.trunganhcar.repository.CustomerMessengerProfileRepository;
 import com.example.trunganhcar.repository.DriverRepository;
 import com.example.trunganhcar.repository.PromotionTripRepository;
 import com.example.trunganhcar.repository.TripRepository;
@@ -56,7 +56,13 @@ class TripServiceTest {
     private DiscountService discountService;
 
     @Mock
-    private DiscountRepository discountRepository;
+    private CustomerMessengerProfileRepository messengerProfiles;
+
+    @Mock
+    private MessengerService messengerService;
+
+    @Mock
+    private TelegramProperties telegramProperties;
 
     @InjectMocks
     private TripService tripService;
@@ -72,6 +78,31 @@ class TripServiceTest {
                 .approvalStatus("APPROVED")
                 .isActive(true)
                 .build();
+    }
+
+    @Test
+    void assignedTripUsesDriverChatAndRejectsActionsFromDefaultChat() {
+        driver.setTelegramChatId(" 12345 ");
+        Trip trip = Trip.builder().code("ASSIGNED").driverId(1L).status(TripStatus.PENDING).build();
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
+        when(tripRepository.findByCodeForUpdate("ASSIGNED")).thenReturn(Optional.of(trip));
+        when(tripRepository.save(trip)).thenReturn(trip);
+
+        assertEquals("12345", tripService.getTelegramChatId(trip));
+        assertThrows(CustomException.class, () -> tripService.updateTripStatusFromTelegram(
+                "ASSIGNED", TripStatus.CONFIRMED, 67890L, "wrong chat"));
+        assertEquals(TripStatus.PENDING, trip.getStatus());
+        assertEquals(TripStatus.CONFIRMED, tripService.updateTripStatusFromTelegram(
+                "ASSIGNED", TripStatus.CONFIRMED, 12345L, "accepted").getStatus());
+    }
+
+    @Test
+    void assignedTripWithoutTelegramChatNeverUsesDefaultChat() {
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
+        when(telegramProperties.getDriverChatId()).thenReturn("67890");
+
+        assertNull(tripService.getTelegramChatId(Trip.builder().driverId(1L).build()));
+        assertEquals("67890", tripService.getTelegramChatId(Trip.builder().build()));
     }
 
     @Test
@@ -124,7 +155,7 @@ class TripServiceTest {
         assertNotNull(response);
         assertFalse(response.isAvailable());
         assertEquals(1, response.getConflicts().size());
-        assertEquals("EXISTING01", response.getConflicts().get(0).getCode());
+        assertEquals(existingTrip.getPickupTime(), response.getConflicts().getFirst().getPickupTime());
     }
 
     @Test
@@ -139,6 +170,7 @@ class TripServiceTest {
                 .distanceKm(BigDecimal.valueOf(90))
                 .pickupTime(pickup)
                 .discountCode("TRUNGANH50K")
+                .driverId(1L)
                 .build();
 
         BigDecimal originalPrice = BigDecimal.valueOf(1000000);
@@ -148,16 +180,13 @@ class TripServiceTest {
         when(pricingService.calculateTripPrice(eq(BigDecimal.valueOf(90)), any(), eq(false)))
                 .thenReturn(originalPrice);
 
-        when(discountService.validateAndCalculateDiscount("TRUNGANH50K", originalPrice))
+        when(discountService.consumeForBooking("TRUNGANH50K", originalPrice, null))
                 .thenReturn(DiscountValidateResponse.builder()
                         .valid(true)
                         .originalPrice(originalPrice)
                         .discountAmount(discountAmount)
                         .finalPrice(finalPrice)
                         .build());
-
-        Discount discountEntity = Discount.builder().code("TRUNGANH50K").usedCount(0).build();
-        when(discountRepository.findByCodeIgnoreCase("TRUNGANH50K")).thenReturn(Optional.of(discountEntity));
 
         when(tripRepository.save(any(Trip.class))).thenAnswer(invocation -> {
             Trip t = invocation.getArgument(0);
@@ -166,6 +195,7 @@ class TripServiceTest {
         });
 
         when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
+        when(driverRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(driver));
 
         TripResponse response = tripService.createBooking(request, "http://localhost:8080");
 
@@ -173,6 +203,7 @@ class TripServiceTest {
         assertEquals(finalPrice, response.getEstimatedPrice());
         assertEquals(discountAmount, response.getDiscountAmount());
         assertEquals("TRUNGANH50K", response.getDiscountCode());
+        verify(tripRepository).save(argThat(trip -> Long.valueOf(1L).equals(trip.getDriverId())));
     }
 
     @Test

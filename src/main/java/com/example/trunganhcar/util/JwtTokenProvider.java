@@ -19,16 +19,17 @@ public class JwtTokenProvider {
     private final long expirationMs;
 
     public JwtTokenProvider(
-            @Value("${jwt.secret:TrungAnhCarSecretKeyMustBeAtLeast32BytesLongForHS256Security}") String secret,
+            @Value("${jwt.secret:}") String secret,
             @Value("${jwt.expiration-ms:604800000}") long expirationMs) { // 7 ngày
-        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.key = secret.isBlank() ? Jwts.SIG.HS256.key().build()
+                : Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
     }
 
     /**
      * Sinh JWT Token cho người dùng kèm Role
      */
-    public String generateToken(Long driverId, String phone, String fullName, String role) {
+    public String generateToken(Long accountId, String phone, String fullName, String role) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + expirationMs);
 
@@ -38,7 +39,8 @@ public class JwtTokenProvider {
         }
 
         return Jwts.builder()
-                .subject(String.valueOf(driverId))
+                .issuer("trunganhcar-accounts")
+                .subject(String.valueOf(accountId))
                 .claim("phone", phone)
                 .claim("name", fullName)
                 .claim("role", normalizedRole)
@@ -76,9 +78,10 @@ public class JwtTokenProvider {
     /**
      * Lấy driverId từ Token
      */
-    public Long getDriverIdFromToken(String token) {
+    public Long getAccountIdFromToken(String token) {
         Claims claims = Jwts.parser()
                 .verifyWith(key)
+                .requireIssuer("trunganhcar-accounts")
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
@@ -91,7 +94,7 @@ public class JwtTokenProvider {
      */
     public boolean validateToken(String token) {
         try {
-            Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
+            getAccountIdFromToken(token);
             return true;
         } catch (Exception e) {
             log.error("Token JWT không hợp lệ: {}", e.getMessage());

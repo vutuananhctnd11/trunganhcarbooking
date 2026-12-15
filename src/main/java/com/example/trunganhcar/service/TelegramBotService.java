@@ -7,7 +7,6 @@ import com.example.trunganhcar.entity.Driver;
 import com.example.trunganhcar.entity.Trip;
 import com.example.trunganhcar.entity.TripReview;
 import com.example.trunganhcar.enums.TripStatus;
-import com.example.trunganhcar.exception.CustomException;
 import com.example.trunganhcar.repository.DiscountRepository;
 import com.example.trunganhcar.repository.DriverRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -62,34 +61,13 @@ public class TelegramBotService {
      * 1. Gửi tin nhắn thông báo cuốc xe mới về Telegram tài xế kèm Inline Keyboard
      */
     public void sendNewTripNotification(Trip trip) {
-        if (properties.getBotToken().isBlank() || properties.getDriverChatId().isBlank()) {
-            log.warn("Chưa cấu hình telegram.bot-token hoặc telegram.driver-chat-id. Bỏ qua gửi tin nhắn Telegram.");
+        String chatId = tripService.getTelegramChatId(trip);
+        if (chatId == null || properties.getBotToken().isBlank()) {
+            log.warn("Bỏ qua thông báo Telegram cho chuyến {}: thiếu chat ID nhận đơn hoặc bot token.", trip.getCode());
             return;
         }
 
-        String messageText = buildNewTripNotificationText(trip);
-        InlineKeyboardMarkup keyboardMarkup = buildPendingInlineKeyboard(trip);
-
-        SendMessageRequest request = SendMessageRequest.builder()
-                .chatId(properties.getDriverChatId())
-                .text(messageText)
-                .parseMode("HTML")
-                .replyMarkup(keyboardMarkup)
-                .build();
-
-        try {
-            String url = String.format("%s/bot%s/sendMessage", properties.getApiUrl(), properties.getBotToken());
-            restClient.post()
-                    .uri(url)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(request)
-                    .retrieve()
-                    .toBodilessEntity();
-
-            log.info("Đã gửi tin thông báo cuốc xe mới mã [{}] tới Telegram tài xế.", trip.getCode());
-        } catch (Exception e) {
-            log.error("Lỗi khi gửi thông báo chuyến đi tới Telegram: {}", e.getMessage(), e);
-        }
+        sendMessage(chatId, buildNewTripNotificationText(trip), buildPendingInlineKeyboard(trip));
     }
 
     /**
@@ -119,29 +97,27 @@ public class TelegramBotService {
                     showAlert = true;
                 }
                 case "ACCEPT" -> {
-                    Trip trip = tripService.acceptTripByDriver(tripCode, chatId != null ? chatId.toString() : null, "Tài xế đã nhận cuốc xe");
+                    Trip trip = tripService.updateTripStatusFromTelegram(tripCode, TripStatus.CONFIRMED, chatId, "Tài xế đã nhận cuốc xe");
                     answerAlertText = "✅ Đã xác nhận nhận chuyến: " + tripCode;
-                    Driver driver = trip.getDriverId() != null ? driverRepository.findById(trip.getDriverId()).orElse(null) : null;
-                    String driverName = driver != null ? driver.getFullName() : "Trung Anh";
+                    String driverName = getTripDriverName(trip);
                     if (messageId != null && chatId != null) {
                         editTelegramMessage(chatId, messageId, buildAcceptedTripShortText(trip), buildAcceptedInlineKeyboard(trip, driverName));
                     }
                     sendCustomerSseNotification(trip, "Tài xế đã nhận chuyến!", "Tài xế " + driverName + " đã tiếp nhận chuyến xe #" + tripCode + ". Bấm vào đây để theo dõi trạng thái chuyến đi!.");
                 }
                 case "RENOTIFY", "RENOTIFY_CUSTOMER" -> {
-                    Trip trip = tripService.findTripByCode(tripCode);
-                    Driver driver = trip.getDriverId() != null ? driverRepository.findById(trip.getDriverId()).orElse(null) : null;
-                    String driverName = driver != null ? driver.getFullName() : "Trung Anh";
+                    Trip trip = tripService.findTripForTelegram(tripCode, chatId);
+                    String driverName = getTripDriverName(trip);
                     resendCustomerNotification(trip, "Thông báo từ tài xế " + driverName, "Tài xế đã gửi lại thông tin xác nhận cho chuyến đi #" + tripCode + ". Vui lòng kiểm tra lộ trình.");
                     answerAlertText = "📢 Đã gửi lại thông báo SSE kèm link tra cứu đến khách hàng!";
                 }
                 case "PUSH_COMPLETE", "NOTIFY_PUSH" -> {
-                    Trip trip = tripService.findTripByCode(tripCode);
+                    Trip trip = tripService.findTripForTelegram(tripCode, chatId);
                     resendCustomerNotification(trip, "Chuyến đi đã hoàn thành!", "Cảm ơn quý khách đã hoàn thành chuyến đi #" + tripCode + " cùng Trung Anh Car. Hẹn gặp lại quý khách!");
                     answerAlertText = "🔔 Đã gửi thông báo SSE cảm ơn đến khách hàng!";
                 }
                 case "REJECT" -> {
-                    Trip trip = tripService.updateTripStatus(tripCode, TripStatus.CANCELLED, "Tài xế đã từ chối cuốc xe");
+                    Trip trip = tripService.updateTripStatusFromTelegram(tripCode, TripStatus.CANCELLED, chatId, "Tài xế đã từ chối cuốc xe");
                     answerAlertText = "❌ Bạn đã từ chối cuốc xe: " + tripCode;
                     if (messageId != null && chatId != null) {
                         editTelegramMessageAfterAction(chatId, messageId, trip, "❌ TÀI XẾ ĐÃ TỪ CHỐI CUỐC");
@@ -149,7 +125,7 @@ public class TelegramBotService {
                     sendCustomerSseNotification(trip, "Chuyến xe bị từ chối", "Rất tiếc tài xế hiện chưa thể nhận chuyến đi #" + tripCode + ". Chúng tôi đang sắp xếp xe khác cho bạn.");
                 }
                 case "ARRIVING" -> {
-                    Trip trip = tripService.updateTripStatus(tripCode, TripStatus.ARRIVING, "Tài xế đang đến đón");
+                    Trip trip = tripService.updateTripStatusFromTelegram(tripCode, TripStatus.ARRIVING, chatId, "Tài xế đang đến đón");
                     answerAlertText = "🚗 Đang di chuyển đến điểm đón khách: " + tripCode;
                     if (messageId != null && chatId != null) {
                         editTelegramMessageAfterAction(chatId, messageId, trip, "🚗 TÀI XẾ ĐANG ĐẾN ĐÓN");
@@ -157,7 +133,7 @@ public class TelegramBotService {
                     sendCustomerSseNotification(trip, "Tài xế đang đến đón!", "Tài xế đang di chuyển tới điểm đón của bạn. Vui lòng chuẩn bị hành lý.");
                 }
                 case "DONE", "COMPLETED" -> {
-                    Trip trip = tripService.updateTripStatus(tripCode, TripStatus.COMPLETED, "Cuốc xe đã hoàn thành");
+                    Trip trip = tripService.updateTripStatusFromTelegram(tripCode, TripStatus.COMPLETED, chatId, "Cuốc xe đã hoàn thành");
                     answerAlertText = "🏁 Chúc mừng bạn đã hoàn thành cuốc xe: " + tripCode;
                     if (messageId != null && chatId != null) {
                         editTelegramMessageAfterAction(chatId, messageId, trip, "🏁 CUỐC XE ĐÃ HOÀN THÀNH");
@@ -165,7 +141,7 @@ public class TelegramBotService {
                     sendCustomerSseNotification(trip, "Chuyến đi đã hoàn thành!", "Cảm ơn quý khách đã hoàn thành chuyến đi #" + tripCode + " cùng Trung Anh Car. Chúc quý khách một ngày tốt lành!");
                 }
                 case "CANCELLED" -> {
-                    Trip trip = tripService.updateTripStatus(tripCode, TripStatus.CANCELLED, "Tài xế hủy chuyến");
+                    Trip trip = tripService.updateTripStatusFromTelegram(tripCode, TripStatus.CANCELLED, chatId, "Tài xế hủy chuyến");
                     answerAlertText = "❌ Đã hủy cuốc: " + tripCode;
                     if (messageId != null && chatId != null) {
                         editTelegramMessageAfterAction(chatId, messageId, trip, "❌ CUỐC XE ĐÃ BỊ HỦY");
@@ -192,8 +168,7 @@ public class TelegramBotService {
         if (trip.getStatus() == TripStatus.COMPLETED || trip.getStatus() == TripStatus.CANCELLED) {
             markup = InlineKeyboardMarkup.builder().inlineKeyboard(Collections.emptyList()).build();
         } else if (trip.getStatus() == TripStatus.CONFIRMED) {
-            Driver driver = trip.getDriverId() != null ? driverRepository.findById(trip.getDriverId()).orElse(null) : null;
-            markup = buildAcceptedInlineKeyboard(trip, driver != null ? driver.getFullName() : "Trung Anh");
+            markup = buildAcceptedInlineKeyboard(trip, getTripDriverName(trip));
         } else {
             markup = buildInlineKeyboardForStatus(trip);
         }
@@ -409,9 +384,6 @@ public class TelegramBotService {
     public InlineKeyboardMarkup buildPendingInlineKeyboard(Trip trip) {
         List<List<InlineKeyboardButton>> rows = new ArrayList<>();
 
-        Driver driver =  driverRepository.findById(trip.getDriverId())
-        .orElseThrow(() -> new CustomException("Không tìm thấy tài xế"));
-
         // Hàng 1: [Nhận cuốc] [Từ chối]
         List<InlineKeyboardButton> row1 = List.of(
                 InlineKeyboardButton.builder()
@@ -429,7 +401,7 @@ public class TelegramBotService {
         List<InlineKeyboardButton> row2 = List.of(
                 InlineKeyboardButton.builder()
                         .text("💬 Nhắn Zalo cho khách")
-                        .url(buildZaloChatUrl(trip, driver.getFullName()))
+                        .url(buildZaloChatUrl(trip, getTripDriverName(trip)))
                         .build(),
                 buildCallCustomerButton(trip)
         );
@@ -446,9 +418,6 @@ public class TelegramBotService {
      */
     public InlineKeyboardMarkup buildInlineKeyboardForStatus(Trip trip) {
         List<List<InlineKeyboardButton>> rows = new ArrayList<>();
-
-        Driver driver =  driverRepository.findById(trip.getDriverId())
-        .orElseThrow(() -> new CustomException("Không tìm thấy tài xế"));
 
         switch (trip.getStatus()) {
             case CONFIRMED -> {
@@ -467,7 +436,7 @@ public class TelegramBotService {
                 rows.add(List.of(
                         InlineKeyboardButton.builder()
                                 .text("💬 Nhắn Zalo cho khách")
-                                .url(buildZaloChatUrl(trip, driver.getFullName()))
+                                .url(buildZaloChatUrl(trip, getTripDriverName(trip)))
                                 .build(),
                         buildCallCustomerButton(trip)
                 ));
@@ -730,11 +699,14 @@ public class TelegramBotService {
      * Gửi tin nhắn thông báo nhắc trước 1 tiếng tới Telegram tài xế
      */
     public void sendPickupReminder(Trip trip) {
-        Driver driver = trip.getDriverId() != null ? driverRepository.findById(trip.getDriverId()).orElse(null) : null;
-        String driverName = driver != null ? driver.getFullName() : "Trung Anh";
         String text = buildPickupReminderText(trip);
-        InlineKeyboardMarkup markup = buildPickupReminderInlineKeyboard(trip, driverName);
-        sendMessage(properties.getDriverChatId(), text, markup);
+        InlineKeyboardMarkup markup = buildPickupReminderInlineKeyboard(trip, getTripDriverName(trip));
+        sendMessage(tripService.getTelegramChatId(trip), text, markup);
+    }
+
+    private String getTripDriverName(Trip trip) {
+        return trip.getDriverId() == null ? "Trung Anh"
+                : driverRepository.findById(trip.getDriverId()).map(Driver::getFullName).orElse("Trung Anh");
     }
 
     /**
@@ -774,7 +746,7 @@ public class TelegramBotService {
     public void sendTripFinishedReminder(Trip trip) {
         String text = buildCompletedTripText(trip);
         InlineKeyboardMarkup markup = InlineKeyboardMarkup.builder().inlineKeyboard(Collections.emptyList()).build();
-        sendMessage(properties.getDriverChatId(), text, markup);
+        sendMessage(tripService.getTelegramChatId(trip), text, markup);
         sendCustomerSseNotification(trip, "Chuyến đi đã hoàn thành!", "Cảm ơn quý khách đã hoàn thành chuyến đi #" + trip.getCode() + " cùng Trung Anh Car. Chúc quý khách một ngày tốt lành!");
     }
 
@@ -800,18 +772,14 @@ public class TelegramBotService {
                     .retrieve()
                     .toBodilessEntity();
         } catch (Exception e) {
-            log.error("Lỗi khi gửi tin nhắn Telegram tới chatId {}: {}", chatId, e.getMessage());
+            log.error("Không gửi được tin nhắn Telegram: {}", e.getClass().getSimpleName());
         }
     }
 
     @Async
     public void notifyTripReview(TripReview review, boolean includesComment) {
         Trip trip = review.getTrip();
-        String chatId = trip.getDriverId() == null ? null
-                : driverRepository.findById(trip.getDriverId()).map(Driver::getTelegramChatId).orElse(null);
-        if (chatId == null || chatId.isBlank()) {
-            chatId = properties.getDriverChatId();
-        }
+        String chatId = tripService.getTelegramChatId(trip);
         String code = escapeHtml(trip.getCode());
         String message;
         if (includesComment) {

@@ -1,6 +1,9 @@
 package com.example.trunganhcar.config;
 
 import com.example.trunganhcar.util.JwtTokenProvider;
+import com.example.trunganhcar.entity.Account;
+import com.example.trunganhcar.repository.AccountRepository;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,6 +27,7 @@ import java.util.Collections;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
+    private final AccountRepository accountRepository;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -31,24 +35,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             String jwt = getJwtFromRequest(request);
 
-            if (StringUtils.hasText(jwt) && jwtTokenProvider.validateToken(jwt)) {
-                Long driverId = jwtTokenProvider.getDriverIdFromToken(jwt);
-                String role = jwtTokenProvider.getRoleFromToken(jwt);
-
-                UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                        driverId,
-                        null,
-                        Collections.singletonList(new SimpleGrantedAuthority(role))
-                );
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+            if (StringUtils.hasText(jwt)) {
+                accountRepository.findById(jwtTokenProvider.getAccountIdFromToken(jwt))
+                        .filter(Account::canAuthenticate)
+                        .ifPresent(account -> authenticate(account, request));
             }
-        } catch (Exception ex) {
-            log.error("Không thể thiết lập xác thực người dùng trong security context: {}", ex.getMessage());
+        } catch (JwtException | IllegalArgumentException ex) {
+            log.debug("Token xác thực không hợp lệ");
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private void authenticate(Account account, HttpServletRequest request) {
+        Long principal = account.getDriver() == null ? account.getId() : account.getDriver().getId();
+        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                principal, null, Collections.singletonList(new SimpleGrantedAuthority(account.getRole().name()))
+        );
+        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 
     private String getJwtFromRequest(HttpServletRequest request) {

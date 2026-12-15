@@ -1,18 +1,24 @@
 package com.example.trunganhcar.controller;
 
+import com.example.trunganhcar.config.TelegramProperties;
 import com.example.trunganhcar.dto.telegram.TelegramDto.Update;
 import com.example.trunganhcar.service.TelegramBotService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "3. Telegram Webhook APIs", description = "Endpoint tiếp nhận webhook từ Telegram Bot hoặc giả lập callback từ tài xế")
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
+@Tag(name = "3. Telegram Webhook APIs", description = "Endpoint tiếp nhận webhook từ Telegram Bot")
 @RestController
 @RequestMapping("/api/v1/driver/telegram")
 @RequiredArgsConstructor
@@ -20,10 +26,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class TelegramWebhookController {
 
     private final TelegramBotService telegramBotService;
+    private final TelegramProperties telegramProperties;
 
     @Operation(summary = "Tiếp nhận Webhook Telegram", description = "Xử lý CallbackQuery khi tài xế bấm nút trên Telegram Bot (ACCEPT, REJECT, ARRIVING, DONE...)")
     @PostMapping("/webhook")
-    public ResponseEntity<String> handleTelegramWebhook(@RequestBody Update update) {
+    public ResponseEntity<String> handleTelegramWebhook(
+            @RequestHeader(name = "X-Telegram-Bot-Api-Secret-Token", required = false) String secret,
+            @RequestBody Update update) {
+        String expected = telegramProperties.getWebhookSecret();
+        if (expected.isBlank() || secret == null || !MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8), secret.getBytes(StandardCharsets.UTF_8))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         log.debug("Nhận webhook Telegram: updateId={}", update.getUpdateId());
 
         if (update.getCallbackQuery() != null) {

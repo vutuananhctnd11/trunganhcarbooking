@@ -6,14 +6,18 @@ import com.example.trunganhcar.dto.DriverResponse;
 import com.example.trunganhcar.dto.DriverScheduleResponse;
 import com.example.trunganhcar.dto.DriverScheduleResponse.BusyTripDto;
 import com.example.trunganhcar.dto.DriverScheduleResponse.DriverSummaryDto;
+import com.example.trunganhcar.entity.Account;
 import com.example.trunganhcar.entity.Driver;
 import com.example.trunganhcar.entity.Trip;
+import com.example.trunganhcar.enums.Role;
 import com.example.trunganhcar.exception.CustomException;
 import com.example.trunganhcar.exception.ErrorCode;
+import com.example.trunganhcar.repository.AccountRepository;
 import com.example.trunganhcar.repository.DriverRepository;
 import com.example.trunganhcar.repository.TripRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +38,8 @@ public class DriverService {
 
     private final DriverRepository driverRepository;
     private final TripRepository tripRepository;
+    private final AccountRepository accountRepository;
+    private final PasswordEncoder passwordEncoder;
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
@@ -45,7 +51,8 @@ public class DriverService {
     public DriverResponse createDriver(DriverRequest request) {
         log.info("Tạo tài xế mới: {} - SĐT: {}", request.getFullName(), request.getPhone());
 
-        if (driverRepository.findByPhone(request.getPhone()).isPresent()) {
+        String phone = normalizePhone(request.getPhone());
+        if (driverRepository.findByPhone(phone).isPresent()) {
             throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
         }
 
@@ -59,13 +66,13 @@ public class DriverService {
 
         Driver driver = Driver.builder()
                 .fullName(request.getFullName().trim())
-                .phone(request.getPhone().trim())
+                .phone(phone)
                 .experienceYears(request.getExperienceYears())
                 .vehicleModel(request.getVehicleModel())
                 .vehicleColor(request.getVehicleColor())
                 .seatCount(request.getSeatCount() != null ? request.getSeatCount() : 4)
                 .licensePlate(request.getLicensePlate() != null ? request.getLicensePlate().trim().toUpperCase() : null)
-                .telegramChatId(request.getTelegramChatId())
+                .telegramChatId(request.getTelegramChatId() != null ? request.getTelegramChatId().trim() : null)
                 .avatarUrl(request.getAvatarUrl() != null ? request.getAvatarUrl().trim() : null)
                 .rating(request.getRating() != null ? request.getRating() : 5.0)
                 .approvalStatus("APPROVED")
@@ -74,6 +81,7 @@ public class DriverService {
                 .build();
 
         Driver saved = driverRepository.save(driver);
+        saveDriverAccount(saved, request.getPassword());
         return DriverResponse.fromEntity(saved);
     }
 
@@ -124,6 +132,22 @@ public class DriverService {
         return getAllDrivers(isActive, null);
     }
 
+    @Transactional(readOnly = true)
+    public List<DriverResponse> getBookableDrivers(Boolean isActive, String approvalStatus) {
+        if (Boolean.FALSE.equals(isActive)
+                || (approvalStatus != null && !approvalStatus.isBlank() && !"APPROVED".equalsIgnoreCase(approvalStatus))) {
+            return List.of();
+        }
+        return driverRepository.findAll().stream()
+                .filter(Driver::isAvailableForBooking)
+                .map(driver -> {
+                    DriverResponse response = DriverResponse.fromEntity(driver);
+                    response.setTelegramChatId(null);
+                    return response;
+                })
+                .toList();
+    }
+
     /**
      * Lấy chi tiết tài xế theo ID
      */
@@ -141,13 +165,16 @@ public class DriverService {
         log.info("Cập nhật thông tin tài xế ID: {}", id);
         Driver driver = findDriverById(id);
 
-        if (request.getPhone() != null && !request.getPhone().isBlank() && !request.getPhone().equals(driver.getPhone())) {
-            driverRepository.findByPhone(request.getPhone()).ifPresent(existing -> {
+        String newPhone = request.getPhone() == null || request.getPhone().isBlank()
+                ? driver.getPhone() : normalizePhone(request.getPhone());
+        boolean phoneChanged = !newPhone.equals(driver.getPhone());
+        if (phoneChanged) {
+            driverRepository.findByPhone(newPhone).ifPresent(existing -> {
                 if (!existing.getId().equals(id)) {
                     throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS, "Số điện thoại mới đã được sử dụng bởi tài xế khác!");
                 }
             });
-            driver.setPhone(request.getPhone().trim());
+            driver.setPhone(newPhone);
         }
 
         if (request.getLicensePlate() != null && !request.getLicensePlate().isBlank() && !request.getLicensePlate().equalsIgnoreCase(driver.getLicensePlate())) {
@@ -189,7 +216,37 @@ public class DriverService {
         }
 
         Driver updated = driverRepository.save(driver);
+        if (phoneChanged || request.getPassword() != null) {
+            saveDriverAccount(updated, request.getPassword());
+        }
         return DriverResponse.fromEntity(updated);
+    }
+
+    private void saveDriverAccount(Driver driver, String password) {
+        Account account = accountRepository.findByDriverId(driver.getId()).orElseGet(() -> Account.builder()
+                .driver(driver)
+                .role(Role.ROLE_DRIVER)
+                .build());
+        String username = normalizePhone(driver.getPhone());
+        accountRepository.findByUsername(username)
+                .filter(existing -> !existing.getId().equals(account.getId()))
+                .ifPresent(existing -> { throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS); });
+        account.setUsername(username);
+        if (password != null) {
+            if (password.trim().length() < 6) {
+                throw new CustomException("Mật khẩu phải có tối thiểu 6 ký tự!");
+            }
+            account.setPasswordHash(passwordEncoder.encode(password.trim()));
+        }
+        accountRepository.save(account);
+    }
+
+    private String normalizePhone(String phone) {
+        String normalized = phone == null ? "" : phone.replaceAll("[^0-9]", "");
+        if (normalized.isBlank()) {
+            throw new CustomException("Số điện thoại không được để trống!");
+        }
+        return normalized;
     }
 
     /**
@@ -207,10 +264,30 @@ public class DriverService {
      */
     @Transactional(readOnly = true)
     public DriverScheduleResponse getDriverSchedule(Long driverId, LocalDate selectedDate) {
+        return buildDriverSchedule(findDriverById(driverId), selectedDate, true);
+    }
+
+    @Transactional(readOnly = true)
+    public DriverScheduleResponse getDriverAvailability(Long driverId, LocalDate selectedDate) {
+        Driver driver = findDriverById(driverId);
+        if (!driver.isAvailableForBooking()) {
+            throw new CustomException(ErrorCode.DRIVER_NOT_FOUND);
+        }
+        return buildDriverSchedule(driver, selectedDate, false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DriverScheduleResponse> getAllDriverSchedules(LocalDate selectedDate) {
+        LocalDate date = selectedDate != null ? selectedDate : LocalDate.now();
+        return driverRepository.findAll().stream()
+                .map(driver -> buildDriverSchedule(driver, date, true))
+                .toList();
+    }
+
+    private DriverScheduleResponse buildDriverSchedule(Driver driver, LocalDate selectedDate, boolean includeTrips) {
+        Long driverId = driver.getId();
         LocalDate targetDate = selectedDate != null ? selectedDate : LocalDate.now();
         log.info("Lấy lịch trình của tài xế ID: {} cho ngày: {}", driverId, targetDate);
-
-        Driver driver = findDriverById(driverId);
 
         LocalDateTime startOfDay = targetDate.atStartOfDay();
         LocalDateTime endOfDay = targetDate.atTime(LocalTime.MAX);
@@ -218,7 +295,7 @@ public class DriverService {
         List<Trip> busyTripEntities = tripRepository.findBusyTripsForDriver(driverId, startOfDay, endOfDay);
 
         List<BusyTripDto> busyTrips = new ArrayList<>();
-        for (Trip trip : busyTripEntities) {
+        for (Trip trip : includeTrips ? busyTripEntities : List.<Trip>of()) {
             LocalDateTime busyUntil = trip.getBusyUntil() != null 
                     ? trip.getBusyUntil() 
                     : trip.getPickupTime().plusMinutes(trip.getTravelTime() != null ? trip.getTravelTime() : 0)

@@ -30,12 +30,6 @@ public class Driver {
     @Column(nullable = false, unique = true, length = 20)
     private String phone;
 
-    /**
-     * Mật khẩu đăng nhập (mã hóa BCrypt)
-     */
-    @Column(length = 255)
-    private String password;
-
     @Column(name = "experience_years")
     private Integer experienceYears;
 
@@ -84,13 +78,8 @@ public class Driver {
     @Builder.Default
     private Boolean isActive = false;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "role", length = 30)
-    @Builder.Default
-    private com.example.trunganhcar.enums.Role role = com.example.trunganhcar.enums.Role.ROLE_DRIVER;
-
-    public com.example.trunganhcar.enums.Role getRole() {
-        return role != null ? role : com.example.trunganhcar.enums.Role.ROLE_DRIVER;
+    public boolean isAvailableForBooking() {
+        return Boolean.TRUE.equals(isActive) && "APPROVED".equalsIgnoreCase(approvalStatus);
     }
 
     @CreatedDate

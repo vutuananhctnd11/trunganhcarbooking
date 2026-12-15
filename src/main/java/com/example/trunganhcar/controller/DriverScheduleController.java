@@ -26,7 +26,7 @@ import java.util.List;
 @RequestMapping("/api/v1/driver/my-schedule")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "Bearer Authentication")
-@PreAuthorize("hasAnyRole('DRIVER', 'ADMIN')")
+@PreAuthorize("hasRole('DRIVER')")
 public class DriverScheduleController {
 
     private final DriverService driverService;

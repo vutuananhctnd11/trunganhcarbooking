@@ -1158,6 +1158,343 @@
           }
         }
       ]
+    },
+    {
+      "name": "11. Review APIs (Đánh giá chuyến đi và tài xế)",
+      "description": "Hiển thị đánh giá hiện có của chuyến đi và điểm đánh giá tổng hợp của tài xế.",
+      "item": [
+        {
+          "name": "11.1 Lấy đánh giá chuyến đi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/trips/:code/review",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "trips", ":code", "review"],
+              "variable": [
+                {
+                  "key": "code",
+                  "value": "aB3dE5gH7j",
+                  "description": "Thay bằng mã chuyến đi cần xem."
+                }
+              ]
+            },
+            "description": "Trả về data.tripCode và data.review (rating, comment nếu có, reviewedAt). data.review bằng null khi chuyến chưa có đánh giá. Mã chuyến không tồn tại trả về 404.\n\n```bash\ncurl --request GET 'http://localhost:8080/api/v1/trips/aB3dE5gH7j/review'\n```"
+          },
+          "response": [
+            {
+              "name": "200 — Chuyến đã được đánh giá",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/v1/trips/aB3dE5gH7j/review"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": {\n    \"tripCode\": \"aB3dE5gH7j\",\n    \"review\": {\n      \"rating\": 5,\n      \"comment\": \"Tài xế đến đúng giờ, xe sạch.\",\n      \"reviewedAt\": \"2026-12-14T16:20:00\"\n    }\n  },\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            },
+            {
+              "name": "200 — Chuyến chưa được đánh giá",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/v1/trips/aB3dE5gH8k/review"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": {\n    \"tripCode\": \"aB3dE5gH8k\",\n    \"review\": null\n  },\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            },
+            {
+              "name": "200 — Góp ý cũ không có số sao",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/v1/trips/gH8kL2mN4p/review"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": {\n    \"tripCode\": \"gH8kL2mN4p\",\n    \"review\": {\n      \"rating\": null,\n      \"comment\": \"Đón khách đúng giờ.\",\n      \"reviewedAt\": null\n    }\n  },\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            },
+            {
+              "name": "404 — Không tìm thấy chuyến",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/v1/trips/zY8xW7vU6t/review"
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 404,\n  \"success\": false,\n  \"message\": \"Không tìm thấy chuyến đi với mã: zY8xW7vU6t\",\n  \"errorCode\": \"TRIP_NOT_FOUND\",\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "11.2 Lấy điểm và danh sách đánh giá tài xế",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/drivers/:driverId/reviews?page=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "drivers", ":driverId", "reviews"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Chỉ số trang, bắt đầu từ 0."
+                },
+                {
+                  "key": "size",
+                  "value": "10",
+                  "description": "Số đánh giá mỗi trang, từ 1 đến 50."
+                }
+              ],
+              "variable": [
+                {
+                  "key": "driverId",
+                  "value": "1",
+                  "description": "ID tài xế cần xem."
+                }
+              ]
+            },
+            "description": "Trả về data.averageRating, data.totalReviews và data.reviews theo thứ tự mới nhất trước. averageRating bằng null khi tài xế chưa có đánh giá. Khách chỉ xem điểm và ngày đánh giá của tài xế đang nhận đặt xe. Gửi Bearer token của admin hoặc của chính tài xế để xem thêm comment.\n\n```bash\ncurl --request GET 'http://localhost:8080/api/v1/drivers/1/reviews?page=0&size=10'\n\ncurl --request GET 'http://localhost:8080/api/v1/drivers/1/reviews?page=0&size=10' --header \"Authorization: Bearer $TOKEN\"\n```"
+          },
+          "response": [
+            {
+              "name": "200 — Danh sách công khai",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/v1/drivers/1/reviews?page=0&size=10"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": {\n    \"driverId\": 1,\n    \"averageRating\": 4.5,\n    \"totalReviews\": 2,\n    \"page\": 0,\n    \"size\": 10,\n    \"reviews\": [\n      {\n        \"rating\": 5,\n        \"reviewedAt\": \"2026-12-14T16:20:00\"\n      },\n      {\n        \"rating\": 4,\n        \"reviewedAt\": \"2026-12-13T14:15:00\"\n      }\n    ]\n  },\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            },
+            {
+              "name": "200 — Admin hoặc tài xế được đánh giá",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{driverToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/drivers/1/reviews?page=0&size=10"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": {\n    \"driverId\": 1,\n    \"averageRating\": 4.5,\n    \"totalReviews\": 2,\n    \"page\": 0,\n    \"size\": 10,\n    \"reviews\": [\n      {\n        \"rating\": 5,\n        \"comment\": \"Tài xế đến đúng giờ, xe sạch.\",\n        \"reviewedAt\": \"2026-12-14T16:20:00\"\n      },\n      {\n        \"rating\": 4,\n        \"reviewedAt\": \"2026-12-13T14:15:00\"\n      }\n    ]\n  },\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            },
+            {
+              "name": "200 — Tài xế chưa có đánh giá",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/v1/drivers/2/reviews?page=0&size=10"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": {\n    \"driverId\": 2,\n    \"averageRating\": null,\n    \"totalReviews\": 0,\n    \"page\": 0,\n    \"size\": 10,\n    \"reviews\": []\n  },\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            },
+            {
+              "name": "400 — Kích thước trang không hợp lệ",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/v1/drivers/1/reviews?page=0&size=51"
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 400,\n  \"success\": false,\n  \"message\": \"page phải từ 0 và size phải từ 1 đến 50.\",\n  \"errorCode\": \"BAD_REQUEST\",\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            },
+            {
+              "name": "404 — Không tìm thấy tài xế",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/v1/drivers/999/reviews?page=0&size=10"
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 404,\n  \"success\": false,\n  \"message\": \"Không tìm thấy thông tin tài xế\",\n  \"errorCode\": \"DRIVER_NOT_FOUND\",\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "11.3 Lấy đánh giá nổi bật",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reviews/featured?limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reviews",
+                "featured"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5",
+                  "description": "Số đánh giá cần lấy. Từ 1 đến 10."
+                },
+                {
+                  "key": "driverId",
+                  "value": "1",
+                  "disabled": true,
+                  "description": "Bật tham số này để lọc theo tài xế."
+                }
+              ]
+            },
+            "description": "Lấy đánh giá 4–5 sao của các chuyến đã hoàn thành, ưu tiên nhiều sao rồi đến đánh giá mới. data là mảng có thể rỗng. Dùng driverId để lọc theo tài xế. Khi lọc theo tài xế, gửi Bearer token của admin hoặc chính tài xế để xem góp ý nếu có.\n\n```bash\ncurl 'http://localhost:8080/api/v1/reviews/featured?limit=5'\ncurl 'http://localhost:8080/api/v1/reviews/featured?driverId=1&limit=3'\n```"
+          },
+          "response": [
+            {
+              "name": "200 — Đánh giá nổi bật công khai",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/v1/reviews/featured?limit=5"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": [\n    {\n      \"driverId\": 1,\n      \"driverName\": \"Trung Anh\",\n      \"rating\": 5,\n      \"reviewedAt\": \"2026-12-14T16:20:00\"\n    }\n  ],\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            },
+            {
+              "name": "200 — Đánh giá nổi bật theo tài xế",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/v1/reviews/featured?driverId=1&limit=3"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": [\n    {\n      \"driverId\": 1,\n      \"driverName\": \"Trung Anh\",\n      \"rating\": 5,\n      \"reviewedAt\": \"2026-12-14T16:20:00\"\n    }\n  ],\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            },
+            {
+              "name": "200 — Chưa có đánh giá nổi bật",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/v1/reviews/featured?driverId=2&limit=5"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": [],\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            },
+            {
+              "name": "400 — Giới hạn không hợp lệ",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/v1/reviews/featured?limit=11"
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": 400,\n  \"success\": false,\n  \"message\": \"limit phải từ 1 đến 10.\",\n  \"errorCode\": \"BAD_REQUEST\",\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

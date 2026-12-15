@@ -10,6 +10,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -37,6 +38,7 @@ public class DriverController {
 
     @Operation(summary = "Phê duyệt tài khoản tài xế", description = "Admin phê duyệt tài xế đăng ký mới, chuyển trạng thái sang APPROVED và kích hoạt tài khoản")
     @PostMapping("/{id}/approve")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<DriverResponse>> approveDriver(@PathVariable Long id) {
         DriverResponse response = driverService.approveDriver(id);
         return ResponseEntity.ok(ApiResponse.success("Phê duyệt tài xế thành công", response));
@@ -44,6 +46,7 @@ public class DriverController {
 
     @Operation(summary = "Từ chối phê duyệt tài khoản tài xế", description = "Admin từ chối tài xế đăng ký kèm lý do từ chối")
     @PostMapping("/{id}/reject")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<DriverResponse>> rejectDriver(
             @PathVariable Long id,
             @RequestBody(required = false) DriverRejectRequest request) {
@@ -58,8 +61,13 @@ public class DriverController {
             @Parameter(description = "Lọc theo trạng thái hoạt động (true/false)")
             @RequestParam(required = false) Boolean isActive,
             @Parameter(description = "Lọc theo trạng thái phê duyệt (PENDING, APPROVED, REJECTED)")
-            @RequestParam(required = false) String approvalStatus) {
-        List<DriverResponse> response = driverService.getAllDrivers(isActive, approvalStatus);
+            @RequestParam(required = false) String approvalStatus,
+            Authentication authentication) {
+        boolean admin = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+        List<DriverResponse> response = admin
+                ? driverService.getAllDrivers(isActive, approvalStatus)
+                : driverService.getBookableDrivers(isActive, approvalStatus);
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
@@ -84,16 +92,27 @@ public class DriverController {
         return ResponseEntity.ok(ApiResponse.success("Cập nhật thông tin tài xế thành công", response));
     }
 
-    @Operation(summary = "Lấy lịch trình tài xế theo ngày (Công khai cho Khách hàng)",
-               description = "Khách hàng tra cứu danh sách các chuyến bận (busy_trips) và các khung giờ còn trống (available_slots) của tài xế theo ngày được chọn để đặt xe")
+    @Operation(summary = "Lấy lịch tài xế theo ngày", description = "Khách hàng xem khung giờ trống. Tài xế xem chi tiết lịch của mình và Admin xem chi tiết của mọi tài xế.")
     @GetMapping("/{id}/schedule")
+    @PreAuthorize("isAnonymous() or hasRole('ADMIN') or (hasRole('DRIVER') and principal == #id)")
     public ResponseEntity<ApiResponse<DriverScheduleResponse>> getDriverSchedule(
             @Parameter(description = "ID của tài xế", example = "1")
             @PathVariable Long id,
             @Parameter(description = "Ngày cần xem lịch (định dạng yyyy-MM-dd, mặc định hôm nay nếu để trống)", example = "2026-11-19")
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        DriverScheduleResponse response = driverService.getDriverSchedule(id, date);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            Authentication authentication) {
+        DriverScheduleResponse response = authentication == null
+                ? driverService.getDriverAvailability(id, date)
+                : driverService.getDriverSchedule(id, date);
         return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
+    @Operation(summary = "Xem lịch của tất cả tài xế theo ngày")
+    @GetMapping("/schedules")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<List<DriverScheduleResponse>>> getAllDriverSchedules(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return ResponseEntity.ok(ApiResponse.success(driverService.getAllDriverSchedules(date)));
     }
 
     @Operation(summary = "Xóa tài xế (Chỉ Admin)", description = "Xóa tài xế khỏi hệ thống theo ID")

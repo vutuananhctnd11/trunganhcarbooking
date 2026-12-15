@@ -1,5 +1,6 @@
 package com.example.trunganhcar.service;
 
+import com.example.trunganhcar.config.TelegramProperties;
 import com.example.trunganhcar.dto.BookingRequest;
 import com.example.trunganhcar.dto.ConflictingTripDto;
 import com.example.trunganhcar.dto.DiscountValidateResponse;
@@ -28,6 +29,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -52,6 +54,7 @@ public class TripService {
     private final CustomerMessengerProfileRepository messengerProfiles;
     private final MessengerService messengerService;
     private final MessengerRewardService messengerRewards;
+    private final TelegramProperties telegramProperties;
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
 
@@ -139,13 +142,15 @@ public class TripService {
 
         // Kiểm tra xung đột lịch trình tài xế nếu có chỉ định driverId
         if (request.getDriverId() != null) {
+            driverRepository.findByIdForUpdate(request.getDriverId())
+                    .filter(Driver::isAvailableForBooking)
+                    .orElseThrow(() -> new CustomException(ErrorCode.DRIVER_NOT_FOUND));
             List<Trip> conflicts = tripRepository.findConflictingTrips(request.getDriverId(), pickupTime, busyUntil);
             if (!conflicts.isEmpty()) {
                 Trip conflictTrip = conflicts.get(0);
                 throw new CustomException(
                         ErrorCode.INVALID_TRIP_STATUS,
-                        String.format("Tài xế đã có chuyến xe [%s] bận từ %s đến %s. Vui lòng chọn khung giờ khác!",
-                                conflictTrip.getCode(),
+                        String.format("Tài xế đã bận từ %s đến %s. Vui lòng chọn khung giờ khác!",
                                 conflictTrip.getPickupTime().format(TIME_FORMATTER),
                                 conflictTrip.getBusyUntil().format(TIME_FORMATTER))
                 );
@@ -394,35 +399,53 @@ public class TripService {
      */
     @Transactional
     public Trip updateTripStatus(String code, TripStatus newStatus, String note) {
-        return updateTripStatusWithDriver(code, newStatus, null, note);
+        return changeTripStatus(findTripByCode(code), newStatus, note);
     }
 
-    /**
-     * Tài xế bấm nhận chuyến qua Telegram: gán tài xế vào cuốc xe và chuyển trạng thái sang CONFIRMED
-     */
-    @Transactional
-    public Trip acceptTripByDriver(String code, String telegramChatId, String note) {
-        return updateTripStatusWithDriver(code, TripStatus.CONFIRMED, telegramChatId, note);
+    public String getTelegramChatId(Trip trip) {
+        String chatId = trip.getDriverId() == null
+                ? telegramProperties.getDriverChatId()
+                : driverRepository.findById(trip.getDriverId()).map(Driver::getTelegramChatId).orElse(null);
+        return StringUtils.hasText(chatId) ? chatId.trim() : null;
     }
 
-    @Transactional
-    public Trip updateTripStatusWithDriver(String code, TripStatus newStatus, String telegramChatId, String note) {
+    @Transactional(readOnly = true)
+    public Trip findTripForTelegram(String code, Long chatId) {
         Trip trip = findTripByCode(code);
-        TripStatus oldStatus = trip.getStatus();
+        verifyTelegramChat(trip, chatId);
+        return trip;
+    }
 
-        // Kiểm tra tính hợp lệ của luồng trạng thái
-        validateStateTransition(oldStatus, newStatus);
-
-        // Nếu chuyến chưa có tài xế và được nhận, tìm tài xế theo telegramChatId để gán driverId
-        if (trip.getDriverId() == null && newStatus == TripStatus.CONFIRMED && telegramChatId != null) {
-            driverRepository.findByTelegramChatId(telegramChatId)
-                    .ifPresent(driver -> trip.setDriverId(driver.getId()));
+    @Transactional
+    public Trip updateTripStatusFromTelegram(String code, TripStatus newStatus, Long chatId, String note) {
+        Trip trip = tripRepository.findByCodeForUpdate(code)
+                .orElseThrow(() -> new CustomException(ErrorCode.TRIP_NOT_FOUND));
+        verifyTelegramChat(trip, chatId);
+        if (trip.getDriverId() == null && newStatus == TripStatus.CONFIRMED) {
+            List<Driver> drivers = driverRepository.findByTelegramChatId(chatId.toString()).stream()
+                    .filter(Driver::isAvailableForBooking)
+                    .toList();
+            if (drivers.size() == 1) {
+                trip.setDriverId(drivers.getFirst().getId());
+            }
         }
+        return changeTripStatus(trip, newStatus, note);
+    }
+
+    private void verifyTelegramChat(Trip trip, Long chatId) {
+        if (chatId == null || !chatId.toString().equals(getTelegramChatId(trip))) {
+            throw new CustomException(ErrorCode.FORBIDDEN);
+        }
+    }
+
+    private Trip changeTripStatus(Trip trip, TripStatus newStatus, String note) {
+        TripStatus oldStatus = trip.getStatus();
+        validateStateTransition(oldStatus, newStatus);
 
         trip.setStatus(newStatus);
         Trip updatedTrip = tripRepository.save(trip);
 
-        log.info("Cập nhật trạng thái chuyến {} từ {} sang {}", code, oldStatus, newStatus);
+        log.info("Cập nhật trạng thái chuyến {} từ {} sang {}", trip.getCode(), oldStatus, newStatus);
 
         // Bắn sự kiện TripStatusChangedEvent để đẩy realtime qua SSE
         eventPublisher.publishEvent(new TripStatusChangedEvent(this, updatedTrip, oldStatus, newStatus, note));

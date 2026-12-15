@@ -20,7 +20,7 @@ class SecurityRbacTest {
         String token = jwtTokenProvider.generateToken(1L, "0362882882", "Trung Anh", Role.ROLE_DRIVER.name());
 
         assertNotNull(token);
-        assertEquals(1L, jwtTokenProvider.getDriverIdFromToken(token));
+        assertEquals(1L, jwtTokenProvider.getAccountIdFromToken(token));
         assertEquals("ROLE_DRIVER", jwtTokenProvider.getRoleFromToken(token));
         assertTrue(jwtTokenProvider.validateToken(token));
     }
@@ -31,7 +31,7 @@ class SecurityRbacTest {
         String token = jwtTokenProvider.generateToken(99L, "0999999999", "Admin", Role.ROLE_ADMIN.name());
 
         assertNotNull(token);
-        assertEquals(99L, jwtTokenProvider.getDriverIdFromToken(token));
+        assertEquals(99L, jwtTokenProvider.getAccountIdFromToken(token));
         assertEquals("ROLE_ADMIN", jwtTokenProvider.getRoleFromToken(token));
         assertTrue(jwtTokenProvider.validateToken(token));
     }
