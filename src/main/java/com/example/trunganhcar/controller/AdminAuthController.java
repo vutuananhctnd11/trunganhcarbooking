@@ -28,13 +28,5 @@ public class AdminAuthController {
         DriverAuthResponse response = driverAuthService.loginAdmin(request);
         return ResponseEntity.ok(ApiResponse.success("Đăng nhập Admin thành công", response));
     }
-
-    @Operation(summary = "Đăng nhập nhanh Admin mẫu (Dùng khi test hệ thống)", 
-               description = "Đăng nhập tức thì với quyền Admin (SĐT: 0999999999 - pass: admin123)")
-    @PostMapping("/demo")
-    public ResponseEntity<ApiResponse<DriverAuthResponse>> loginDemoAdmin() {
-        DriverAuthResponse response = driverAuthService.loginDemoAdmin();
-        return ResponseEntity.ok(ApiResponse.success("Đăng nhập Admin mẫu thành công", response));
-    }
 }
 

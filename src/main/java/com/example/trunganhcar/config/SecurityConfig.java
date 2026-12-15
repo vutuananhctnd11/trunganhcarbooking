@@ -1,5 +1,6 @@
 package com.example.trunganhcar.config;
 
+import com.example.trunganhcar.controller.FacebookMessengerWebhookController;
 import com.example.trunganhcar.exception.CustomException;
 import com.example.trunganhcar.exception.ErrorCode;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -79,11 +80,14 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/promotion-trips", "/api/v1/promotion-trips/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/discounts/validate").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/discounts/public").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers").permitAll()
 
                         // 5. Công khai: Chuyển hướng cuộc gọi, Webhook Telegram, Swagger, Giao diện web
                         .requestMatchers("/api/v1/call/**").permitAll()
                         .requestMatchers("/api/v1/driver/telegram/**").permitAll()
-                        .requestMatchers("/trip/**", "/index.html", "/", "/static/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/webhooks/messenger").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/messenger").permitAll()
+                        .requestMatchers("/trip/**", "/index.html", "/static/**").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
 
                         // 6. Tất cả các API còn lại đều bắt buộc phải xác thực (authen).

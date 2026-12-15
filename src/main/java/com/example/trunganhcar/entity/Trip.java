@@ -3,6 +3,9 @@ package com.example.trunganhcar.entity;
 import com.example.trunganhcar.enums.TripStatus;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 
@@ -10,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
+@DynamicUpdate
 @Table(name = "trips", indexes = {
         @Index(name = "idx_trip_code", columnList = "code", unique = true),
         @Index(name = "idx_trip_status", columnList = "status"),
@@ -88,6 +92,7 @@ public class Trip {
 
     // thời gian chờ giữa các chuyến
     @Column(name = "buffer_minutes", nullable = false, columnDefinition = "integer default 30")
+    @JdbcTypeCode(SqlTypes.INTEGER)
     private Long bufferMinutes;
 
     // thời gian bận trong chuyến
@@ -98,8 +103,12 @@ public class Trip {
     @Column(nullable = false, length = 30)
     private TripStatus status;
 
-    @Column(name = "push_notificationtrip", columnDefinition = "TEXT")
-    private String pushNotification;
+    @Column(name = "messenger_psid", length = 64)
+    private String messengerPsid;
+
+    @Column(name = "messenger_link_nonce", length = 32)
+    private String messengerLinkNonce;
+
 
     @CreatedDate
     @Column(name = "created_at", updatable = false, nullable = true)

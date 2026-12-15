@@ -7,21 +7,25 @@ import com.example.trunganhcar.dto.TripAvailabilityRequest;
 import com.example.trunganhcar.dto.TripAvailabilityResponse;
 import com.example.trunganhcar.dto.TripResponse;
 import com.example.trunganhcar.entity.Driver;
+import com.example.trunganhcar.entity.CustomerMessengerProfile;
 import com.example.trunganhcar.entity.PromotionTrip;
 import com.example.trunganhcar.entity.Trip;
+import com.example.trunganhcar.entity.TripReview;
 import com.example.trunganhcar.enums.TripStatus;
 import com.example.trunganhcar.event.BookingCreatedEvent;
 import com.example.trunganhcar.event.TripStatusChangedEvent;
 import com.example.trunganhcar.exception.CustomException;
 import com.example.trunganhcar.exception.ErrorCode;
-import com.example.trunganhcar.repository.DiscountRepository;
+import com.example.trunganhcar.repository.CustomerMessengerProfileRepository;
 import com.example.trunganhcar.repository.DriverRepository;
 import com.example.trunganhcar.repository.PromotionTripRepository;
 import com.example.trunganhcar.repository.TripRepository;
+import com.example.trunganhcar.repository.TripReviewRepository;
 import com.example.trunganhcar.util.NanoIdUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +34,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -37,12 +43,15 @@ import java.util.List;
 public class TripService {
 
     private final TripRepository tripRepository;
+    private final TripReviewRepository tripReviews;
     private final DriverRepository driverRepository;
     private final PromotionTripRepository promotionTripRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final PricingService pricingService;
     private final DiscountService discountService;
-    private final DiscountRepository discountRepository;
+    private final CustomerMessengerProfileRepository messengerProfiles;
+    private final MessengerService messengerService;
+    private final MessengerRewardService messengerRewards;
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
 
@@ -146,23 +155,22 @@ public class TripService {
         // Validate mã giảm giá và tính toán số tiền giảm
         String discountCode = null;
         BigDecimal discountAmount = BigDecimal.ZERO;
+        String customerPhone = request.getCustomerPhone().trim();
+        String customerPsid = messengerProfiles.findById(customerPhone)
+                .map(CustomerMessengerProfile::getMessengerPsid).orElse(null);
         if (request.getDiscountCode() != null && !request.getDiscountCode().isBlank()) {
             discountCode = request.getDiscountCode().trim().toUpperCase();
-            DiscountValidateResponse discountRes = discountService.validateAndCalculateDiscount(discountCode, calculatedBasePrice);
+            DiscountValidateResponse discountRes = discountService.consumeForBooking(discountCode, calculatedBasePrice, customerPsid);
             discountAmount = discountRes.getDiscountAmount();
             calculatedBasePrice = discountRes.getFinalPrice();
-
-            // Cập nhật số lượt sử dụng
-            discountRepository.findByCodeIgnoreCase(discountCode).ifPresent(d -> {
-                d.setUsedCount((d.getUsedCount() != null ? d.getUsedCount() : 0) + 1);
-                discountRepository.save(d);
-            });
         }
 
         Trip trip = Trip.builder()
                 .code(code)
                 .customerName(request.getCustomerName().trim())
-                .customerPhone(request.getCustomerPhone().trim())
+                .customerPhone(customerPhone)
+                .messengerLinkNonce(UUID.randomUUID().toString().replace("-", ""))
+                .messengerPsid(customerPsid)
                 .pickupAddress(request.getPickupAddress().trim())
                 .pickupCoordinates(pickupCoords)
                 .dropoffAddress(dropoffAddress)
@@ -181,7 +189,6 @@ public class TripService {
                 .discountCode(discountCode)
                 .luggageOption(request.getLuggageOption())
                 .note(request.getNote())
-                .pushNotification(request.getPushNotification())
                 .status(TripStatus.PENDING)
                 .createdAt(LocalDateTime.now())
                 .updatedAt(LocalDateTime.now())
@@ -199,7 +206,9 @@ public class TripService {
             driver = driverRepository.findById(1L)
                     .orElseGet(() -> driverRepository.findAll().stream().findFirst().orElse(null));
         }
-        return TripResponse.fromEntity(savedTrip, driver, baseUrl);
+        TripResponse response = TripResponse.fromEntity(savedTrip, driver, baseUrl);
+        response.setMessengerLink(messengerService.referralLink(savedTrip.getCode(), savedTrip.getMessengerLinkNonce()));
+        return response;
     }
 
     /**
@@ -328,6 +337,58 @@ public class TripService {
                 .orElseThrow(() -> new CustomException(ErrorCode.TRIP_NOT_FOUND, "Không tìm thấy chuyến đi với mã: " + code));
     }
 
+    @Transactional(readOnly = true)
+    public Optional<Trip> findUpcomingMessengerTrip(String psid) {
+        return tripRepository.findMessengerTrips(psid,
+                List.of(TripStatus.PENDING, TripStatus.CONFIRMED, TripStatus.ARRIVING, TripStatus.IN_TRIP),
+                PageRequest.of(0, 1)).stream().findFirst();
+    }
+
+    public record ReviewTarget(Integer rating) {}
+
+    @Transactional(readOnly = true)
+    public Optional<ReviewTarget> findRateableMessengerTrip(String psid, String code) {
+        return tripRepository.findByCode(code)
+                .filter(trip -> canReview(trip, psid, code))
+                .map(trip -> new ReviewTarget(tripReviews.findById(trip.getId())
+                        .map(TripReview::getRating).orElse(null)));
+    }
+
+    @Transactional
+    public Optional<TripReview> saveMessengerRating(String psid, String code, int rating) {
+        if (rating < 1 || rating > 5) {
+            return Optional.empty();
+        }
+        return tripRepository.findByCodeForUpdate(code)
+                .filter(trip -> canReview(trip, psid, code))
+                .map(trip -> tripReviews.findById(trip.getId()).orElseGet(() -> new TripReview(trip)))
+                .filter(review -> review.getRating() == null)
+                .map(review -> {
+                    review.setRating(rating);
+                    review.setReviewedAt(LocalDateTime.now());
+                    // Chỉ cộng khi ghi số sao lần đầu. Nếu lưu đánh giá thất bại, tiền thưởng cũng rollback.
+                    review.setRewardAmount(messengerRewards.awardReview(psid, review.getTrip().getEstimatedPrice()));
+                    return tripReviews.save(review);
+                });
+    }
+
+    @Transactional
+    public Optional<TripReview> saveMessengerReviewComment(String psid, String code, String comment) {
+        return tripRepository.findByCodeForUpdate(code)
+                .filter(trip -> canReview(trip, psid, code))
+                .flatMap(trip -> tripReviews.findById(trip.getId()))
+                .filter(review -> review.getRating() != null && review.getReviewComment() == null)
+                .map(review -> {
+                    review.setReviewComment(comment);
+                    return review;
+                });
+    }
+
+    private boolean canReview(Trip trip, String psid, String code) {
+        return code.equals(trip.getCode()) && psid.equals(trip.getMessengerPsid())
+                && trip.getStatus() == TripStatus.COMPLETED;
+    }
+
     /**
      * Cập nhật trạng thái chuyến đi theo Trip State Machine
      */
@@ -367,14 +428,6 @@ public class TripService {
         eventPublisher.publishEvent(new TripStatusChangedEvent(this, updatedTrip, oldStatus, newStatus, note));
 
         return updatedTrip;
-    }
-
-    @Transactional
-    public void updatePushSubscription(String code, String subscriptionJson) {
-        Trip trip = findTripByCode(code);
-        trip.setPushNotification(subscriptionJson);
-        tripRepository.save(trip);
-        log.info("Đã cập nhật Web Push Subscription cho chuyến xe [{}]", code);
     }
 
     /**

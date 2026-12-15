@@ -13,6 +13,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -72,7 +73,7 @@ public class DiscountService {
     @Transactional(readOnly = true)
     public List<DiscountResponse> getActiveDiscounts() {
         LocalDateTime now = LocalDateTime.now();
-        List<Discount> activeDiscounts = discountRepository.findByIsActiveTrue();
+        List<Discount> activeDiscounts = discountRepository.findByIsActiveTrueAndLoyaltyOwnerPsidIsNull();
         return activeDiscounts.stream()
                 .filter(d -> (d.getStartAt() == null || !now.isBefore(d.getStartAt())))
                 .filter(d -> (d.getEndAt() == null || !now.isAfter(d.getEndAt())))
@@ -130,6 +131,27 @@ public class DiscountService {
         Discount discount = discountRepository.findByCodeIgnoreCase(cleanCode)
                 .orElseThrow(() -> new CustomException(ErrorCode.DISCOUNT_NOT_FOUND, "Mã giảm giá '" + cleanCode + "' không tồn tại trong hệ thống!"));
 
+        return calculateDiscount(discount, tripPrice);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public DiscountValidateResponse consumeForBooking(String code, BigDecimal tripPrice, String customerPsid) {
+        Discount discount = discountRepository.findOneByCodeIgnoreCase(code)
+                .orElseThrow(() -> new CustomException(ErrorCode.DISCOUNT_NOT_FOUND));
+        if (discount.getLoyaltyOwnerPsid() != null && !discount.getLoyaltyOwnerPsid().equals(customerPsid)) {
+            throw new CustomException(ErrorCode.DISCOUNT_NOT_FOUND, "Mã thưởng chỉ áp dụng cho số điện thoại đã liên kết với Messenger nhận mã.");
+        }
+        // Giữ khóa đến lúc đặt chuyến commit để hai đơn không thể dùng lượt cuối cùng.
+        DiscountValidateResponse result = calculateDiscount(discount, tripPrice);
+        discount.setUsedCount(discount.getUsedCount() == null ? 1 : discount.getUsedCount() + 1);
+        return result;
+    }
+
+    private DiscountValidateResponse calculateDiscount(Discount discount, BigDecimal tripPrice) {
+        if (tripPrice == null || tripPrice.signum() <= 0) {
+            throw new CustomException("Giá trị chuyến đi phải lớn hơn 0!");
+        }
+        String cleanCode = discount.getCode();
         LocalDateTime now = LocalDateTime.now();
 
         if (Boolean.FALSE.equals(discount.getIsActive())) {
@@ -193,7 +215,7 @@ public class DiscountService {
     @Transactional
     public DiscountResponse updateDiscount(Long id, DiscountRequest request) {
         log.info("Cập nhật mã giảm giá ID: {}", id);
-        Discount discount = findDiscountById(id);
+        Discount discount = findEditableDiscount(id);
 
         if (request.getCode() != null && !request.getCode().isBlank()) {
             String newCode = request.getCode().trim().toUpperCase();
@@ -244,8 +266,18 @@ public class DiscountService {
     @Transactional
     public void deleteDiscount(Long id) {
         log.info("Xóa mã giảm giá ID: {}", id);
-        Discount discount = findDiscountById(id);
+        Discount discount = findEditableDiscount(id);
         discountRepository.delete(discount);
+    }
+
+    private Discount findEditableDiscount(Long id) {
+        Discount discount = discountRepository.findOneById(id)
+                .orElseThrow(() -> new CustomException(ErrorCode.DISCOUNT_NOT_FOUND));
+        if (discount.getLoyaltyOwnerPsid() != null) {
+            // Giữ mã và mệnh giá đã cấp để retry cùng tin nhắn luôn trả cùng voucher.
+            throw new CustomException("Voucher đã đổi bằng tiền thưởng không thể sửa hoặc xóa.");
+        }
+        return discount;
     }
 
     public Discount findDiscountById(Long id) {

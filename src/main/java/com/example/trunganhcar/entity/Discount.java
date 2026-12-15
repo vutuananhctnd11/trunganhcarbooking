@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Table(name = "discounts", indexes = {
         @Index(name = "idx_discount_code", columnList = "code", unique = true),
         @Index(name = "idx_discount_is_active", columnList = "is_active")
-})
+}, uniqueConstraints = @UniqueConstraint(name = "uk_discount_loyalty_message", columnNames = "loyalty_message_key"))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -53,6 +53,12 @@ public class Discount {
     @Column(name = "used_count")
     @Builder.Default
     private Integer usedCount = 0; // Số lượt đã dùng
+
+    @Column(name = "loyalty_owner_psid", length = 64, updatable = false)
+    private String loyaltyOwnerPsid;
+
+    @Column(name = "loyalty_message_key", length = 64, updatable = false)
+    private String loyaltyMessageKey;
 
     @Column(name = "start_at")
     private LocalDateTime startAt; // Thời điểm bắt đầu hiệu lực

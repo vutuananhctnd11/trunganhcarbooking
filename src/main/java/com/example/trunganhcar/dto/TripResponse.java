@@ -20,6 +20,8 @@ public class TripResponse {
 
     private Long id;
     private String code;
+    private String messengerLink;
+    private boolean messengerLinked;
 
     // --- THÔNG TIN KHÁCH HÀNG ---
     private String customerName;
@@ -105,6 +107,7 @@ public class TripResponse {
         return TripResponse.builder()
                 .id(trip.getId())
                 .code(trip.getCode())
+                .messengerLinked(trip.getMessengerPsid() != null)
                 // Thông tin khách hàng
                 .customerName(trip.getCustomerName())
                 .customerPhone(trip.getCustomerPhone())

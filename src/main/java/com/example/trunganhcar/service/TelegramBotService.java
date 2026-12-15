@@ -5,6 +5,7 @@ import com.example.trunganhcar.dto.telegram.TelegramDto.*;
 import com.example.trunganhcar.entity.Discount;
 import com.example.trunganhcar.entity.Driver;
 import com.example.trunganhcar.entity.Trip;
+import com.example.trunganhcar.entity.TripReview;
 import com.example.trunganhcar.enums.TripStatus;
 import com.example.trunganhcar.exception.CustomException;
 import com.example.trunganhcar.repository.DiscountRepository;
@@ -14,6 +15,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.scheduling.annotation.Async;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -36,7 +38,7 @@ public class TelegramBotService {
     private final DriverRepository driverRepository;
     private final DiscountRepository discountRepository;
     private final SseService sseService;
-    private final WebPushService webPushService;
+    private final MessengerService messengerService;
 
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm • dd/MM/yyyy");
     private static final NumberFormat CURRENCY_FORMATTER = NumberFormat.getInstance(new Locale("vi", "VN"));
@@ -46,13 +48,13 @@ public class TelegramBotService {
                               DriverRepository driverRepository,
                               DiscountRepository discountRepository,
                               SseService sseService,
-                              WebPushService webPushService) {
+                              MessengerService messengerService) {
         this.properties = properties;
         this.tripService = tripService;
         this.driverRepository = driverRepository;
         this.discountRepository = discountRepository;
         this.sseService = sseService;
-        this.webPushService = webPushService;
+        this.messengerService = messengerService;
         this.restClient = RestClient.builder().build();
     }
 
@@ -124,19 +126,19 @@ public class TelegramBotService {
                     if (messageId != null && chatId != null) {
                         editTelegramMessage(chatId, messageId, buildAcceptedTripShortText(trip), buildAcceptedInlineKeyboard(trip, driverName));
                     }
-                    sendWebPushToCustomer(trip, "Tài xế đã nhận chuyến!", "Tài xế " + driverName + " đã tiếp nhận chuyến xe #" + tripCode + ". Bấm vào đây để theo dõi trạng thái chuyến đi!.");
+                    sendCustomerSseNotification(trip, "Tài xế đã nhận chuyến!", "Tài xế " + driverName + " đã tiếp nhận chuyến xe #" + tripCode + ". Bấm vào đây để theo dõi trạng thái chuyến đi!.");
                 }
                 case "RENOTIFY", "RENOTIFY_CUSTOMER" -> {
                     Trip trip = tripService.findTripByCode(tripCode);
                     Driver driver = trip.getDriverId() != null ? driverRepository.findById(trip.getDriverId()).orElse(null) : null;
                     String driverName = driver != null ? driver.getFullName() : "Trung Anh";
-                    sendWebPushToCustomer(trip, "Thông báo từ tài xế " + driverName, "Tài xế đã gửi lại thông tin xác nhận cho chuyến đi #" + tripCode + ". Vui lòng kiểm tra lộ trình.");
-                    answerAlertText = "📢 Đã gửi lại thông báo Web Push kèm link tra cứu đến khách hàng!";
+                    resendCustomerNotification(trip, "Thông báo từ tài xế " + driverName, "Tài xế đã gửi lại thông tin xác nhận cho chuyến đi #" + tripCode + ". Vui lòng kiểm tra lộ trình.");
+                    answerAlertText = "📢 Đã gửi lại thông báo SSE kèm link tra cứu đến khách hàng!";
                 }
                 case "PUSH_COMPLETE", "NOTIFY_PUSH" -> {
                     Trip trip = tripService.findTripByCode(tripCode);
-                    sendWebPushToCustomer(trip, "Chuyến đi đã hoàn thành!", "Cảm ơn quý khách đã hoàn thành chuyến đi #" + tripCode + " cùng Trung Anh Car. Hẹn gặp lại quý khách!");
-                    answerAlertText = "🔔 Đã gửi thông báo Web Push cảm ơn đến khách hàng!";
+                    resendCustomerNotification(trip, "Chuyến đi đã hoàn thành!", "Cảm ơn quý khách đã hoàn thành chuyến đi #" + tripCode + " cùng Trung Anh Car. Hẹn gặp lại quý khách!");
+                    answerAlertText = "🔔 Đã gửi thông báo SSE cảm ơn đến khách hàng!";
                 }
                 case "REJECT" -> {
                     Trip trip = tripService.updateTripStatus(tripCode, TripStatus.CANCELLED, "Tài xế đã từ chối cuốc xe");
@@ -144,7 +146,7 @@ public class TelegramBotService {
                     if (messageId != null && chatId != null) {
                         editTelegramMessageAfterAction(chatId, messageId, trip, "❌ TÀI XẾ ĐÃ TỪ CHỐI CUỐC");
                     }
-                    sendWebPushToCustomer(trip, "Chuyến xe bị từ chối", "Rất tiếc tài xế hiện chưa thể nhận chuyến đi #" + tripCode + ". Chúng tôi đang sắp xếp xe khác cho bạn.");
+                    sendCustomerSseNotification(trip, "Chuyến xe bị từ chối", "Rất tiếc tài xế hiện chưa thể nhận chuyến đi #" + tripCode + ". Chúng tôi đang sắp xếp xe khác cho bạn.");
                 }
                 case "ARRIVING" -> {
                     Trip trip = tripService.updateTripStatus(tripCode, TripStatus.ARRIVING, "Tài xế đang đến đón");
@@ -152,7 +154,7 @@ public class TelegramBotService {
                     if (messageId != null && chatId != null) {
                         editTelegramMessageAfterAction(chatId, messageId, trip, "🚗 TÀI XẾ ĐANG ĐẾN ĐÓN");
                     }
-                    sendWebPushToCustomer(trip, "Tài xế đang đến đón!", "Tài xế đang di chuyển tới điểm đón của bạn. Vui lòng chuẩn bị hành lý.");
+                    sendCustomerSseNotification(trip, "Tài xế đang đến đón!", "Tài xế đang di chuyển tới điểm đón của bạn. Vui lòng chuẩn bị hành lý.");
                 }
                 case "DONE", "COMPLETED" -> {
                     Trip trip = tripService.updateTripStatus(tripCode, TripStatus.COMPLETED, "Cuốc xe đã hoàn thành");
@@ -160,7 +162,7 @@ public class TelegramBotService {
                     if (messageId != null && chatId != null) {
                         editTelegramMessageAfterAction(chatId, messageId, trip, "🏁 CUỐC XE ĐÃ HOÀN THÀNH");
                     }
-                    sendWebPushToCustomer(trip, "Chuyến đi đã hoàn thành!", "Cảm ơn quý khách đã hoàn thành chuyến đi #" + tripCode + " cùng Trung Anh Car. Chúc quý khách một ngày tốt lành!");
+                    sendCustomerSseNotification(trip, "Chuyến đi đã hoàn thành!", "Cảm ơn quý khách đã hoàn thành chuyến đi #" + tripCode + " cùng Trung Anh Car. Chúc quý khách một ngày tốt lành!");
                 }
                 case "CANCELLED" -> {
                     Trip trip = tripService.updateTripStatus(tripCode, TripStatus.CANCELLED, "Tài xế hủy chuyến");
@@ -168,7 +170,7 @@ public class TelegramBotService {
                     if (messageId != null && chatId != null) {
                         editTelegramMessageAfterAction(chatId, messageId, trip, "❌ CUỐC XE ĐÃ BỊ HỦY");
                     }
-                    sendWebPushToCustomer(trip, "Chuyến xe đã bị hủy", "Chuyến xe #" + tripCode + " đã bị hủy.");
+                    sendCustomerSseNotification(trip, "Chuyến xe đã bị hủy", "Chuyến xe #" + tripCode + " đã bị hủy.");
                 }
                 default -> answerAlertText = "Thao tác không hợp lệ: " + action;
             }
@@ -538,9 +540,14 @@ public class TelegramBotService {
     }
 
     /**
-     * Bắn thông báo Web Push / Realtime trực tiếp tới khách hàng
+     * Bắn thông báo SSE / Realtime trực tiếp tới khách hàng
      */
-    public void sendWebPushToCustomer(Trip trip, String title, String message) {
+    private void resendCustomerNotification(Trip trip, String title, String message) {
+        sendCustomerSseNotification(trip, title, message);
+        messengerService.sendTripUpdate(trip, trip.getStatus(), false);
+    }
+
+    private void sendCustomerSseNotification(Trip trip, String title, String message) {
         String trackingUrl = buildTrackingUrl(trip);
 
         // 1. Gửi qua kênh SSE realtime cho khách hàng đang mở trình duyệt
@@ -549,17 +556,6 @@ public class TelegramBotService {
         } catch (Exception e) {
             log.warn("Không thể gửi SSE tới khách hàng: {}", e.getMessage());
         }
-
-        // 2. Gửi Web Push Notification qua VAPID tới thiết bị/trình duyệt của khách (kể cả khi đã đóng web)
-        try {
-            if (trip.getPushNotification() != null && !trip.getPushNotification().isBlank()) {
-                webPushService.sendNotification(trip.getPushNotification(), title, message, trackingUrl);
-            }
-        } catch (Exception e) {
-            log.warn("Không thể gửi Web Push qua VAPID tới khách hàng: {}", e.getMessage());
-        }
-
-        log.info("Đã gửi Web Push & SSE tới khách hàng cho chuyến [{}]: {}", trip.getCode(), message);
     }
 
     /**
@@ -583,7 +579,7 @@ public class TelegramBotService {
                 🚗 <b>Xe:</b> %s
                 💰 <b>Giá cước:</b> %s
                 ───────────────────────
-                🌐 <i>Đã gửi thông báo Web Push & link tra cứu đến khách hàng!</i>""",
+                🌐 <i>Đã gửi thông báo SSE & link tra cứu đến khách hàng!</i>""",
                 trip.getCode(),
                 pickupTimeStr,
                 escapeHtml(trip.getPickupAddress()),
@@ -773,13 +769,13 @@ public class TelegramBotService {
     }
 
     /**
-     * Gửi tin nhắn thông báo hoàn thành chuyến tới Telegram tài xế và tự động gửi Web Push cho khách hàng
+     * Gửi tin nhắn thông báo hoàn thành chuyến tới Telegram tài xế và tự động gửi SSE cho khách hàng
      */
     public void sendTripFinishedReminder(Trip trip) {
         String text = buildCompletedTripText(trip);
         InlineKeyboardMarkup markup = InlineKeyboardMarkup.builder().inlineKeyboard(Collections.emptyList()).build();
         sendMessage(properties.getDriverChatId(), text, markup);
-        sendWebPushToCustomer(trip, "Chuyến đi đã hoàn thành!", "Cảm ơn quý khách đã hoàn thành chuyến đi #" + trip.getCode() + " cùng Trung Anh Car. Chúc quý khách một ngày tốt lành!");
+        sendCustomerSseNotification(trip, "Chuyến đi đã hoàn thành!", "Cảm ơn quý khách đã hoàn thành chuyến đi #" + trip.getCode() + " cùng Trung Anh Car. Chúc quý khách một ngày tốt lành!");
     }
 
     /**
@@ -806,6 +802,30 @@ public class TelegramBotService {
         } catch (Exception e) {
             log.error("Lỗi khi gửi tin nhắn Telegram tới chatId {}: {}", chatId, e.getMessage());
         }
+    }
+
+    @Async
+    public void notifyTripReview(TripReview review, boolean includesComment) {
+        Trip trip = review.getTrip();
+        String chatId = trip.getDriverId() == null ? null
+                : driverRepository.findById(trip.getDriverId()).map(Driver::getTelegramChatId).orElse(null);
+        if (chatId == null || chatId.isBlank()) {
+            chatId = properties.getDriverChatId();
+        }
+        String code = escapeHtml(trip.getCode());
+        String message;
+        if (includesComment) {
+            String comment = review.getReviewComment();
+            int length = comment.codePointCount(0, comment.length());
+            if (length > 1000) {
+                comment = comment.substring(0, comment.offsetByCodePoints(0, 1000)) + "…";
+            }
+            message = "💬 Nhận xét của khách chuyến #" + code + ": \"" + escapeHtml(comment) + "\"";
+        } else {
+            message = "⭐ Khách hàng chuyến #" + code + " (" + escapeHtml(trip.getCustomerName())
+                    + " - " + escapeHtml(trip.getCustomerPhone()) + ") vừa đánh giá " + review.getRating() + "/5 sao.";
+        }
+        sendMessage(chatId, message, null);
     }
 
     /**

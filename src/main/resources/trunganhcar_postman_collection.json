@@ -185,49 +185,7 @@
           }
         },
         {
-          "name": "2.2 Lấy VAPID Public Key (Web Push)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/trips/push-key",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "trips", "push-key"]
-            },
-            "description": "Lấy khóa công khai VAPID để Frontend đăng ký PushSubscription với trình duyệt / Service Worker."
-          }
-        },
-        {
-          "name": "2.3 Lưu PushSubscription của khách hàng",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"subscription\": \"{\\\"endpoint\\\":\\\"https://fcm.googleapis.com/fcm/send/sample-token\\\",\\\"keys\\\":{\\\"p256dh\\\":\\\"sample-key\\\",\\\"auth\\\":\\\"sample-auth\\\"}}\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/trips/:code/push-subscription",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "trips", ":code", "push-subscription"],
-              "variable": [
-                {
-                  "key": "code",
-                  "value": "aB3dE5gH7j",
-                  "description": "Mã chuyến xe NanoID"
-                }
-              ]
-            },
-            "description": "Cập nhật token PushSubscription của trình duyệt khách hàng cho chuyến xe để nhận Web Push thông báo."
-          }
-        },
-        {
-          "name": "2.4 Đăng ký kết nối SSE realtime",
+          "name": "2.2 Đăng ký kết nối SSE realtime",
           "request": {
             "method": "GET",
             "header": [

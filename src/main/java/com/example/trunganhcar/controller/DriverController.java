@@ -1,9 +1,6 @@
 package com.example.trunganhcar.controller;
 
-import com.example.trunganhcar.dto.ApiResponse;
-import com.example.trunganhcar.dto.DriverRequest;
-import com.example.trunganhcar.dto.DriverResponse;
-import com.example.trunganhcar.dto.DriverScheduleResponse;
+import com.example.trunganhcar.dto.*;
 import com.example.trunganhcar.service.DriverService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -38,7 +35,6 @@ public class DriverController {
                 .body(ApiResponse.created("Tạo mới tài xế thành công", response));
     }
 
-    @Operation(summary = "Lấy danh sách tài xế (Chỉ Admin)", description = "Xem toàn bộ tài xế trong hệ thống, có thể lọc theo isActive=true/false")
     @Operation(summary = "Phê duyệt tài khoản tài xế", description = "Admin phê duyệt tài xế đăng ký mới, chuyển trạng thái sang APPROVED và kích hoạt tài khoản")
     @PostMapping("/{id}/approve")
     public ResponseEntity<ApiResponse<DriverResponse>> approveDriver(@PathVariable Long id) {
@@ -58,7 +54,6 @@ public class DriverController {
 
     @Operation(summary = "Lấy danh sách tài xế", description = "Xem toàn bộ tài xế trong hệ thống, có thể lọc theo isActive=true/false hoặc approvalStatus (PENDING, APPROVED, REJECTED)")
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<DriverResponse>>> getAllDrivers(
             @Parameter(description = "Lọc theo trạng thái hoạt động (true/false)")
             @RequestParam(required = false) Boolean isActive,

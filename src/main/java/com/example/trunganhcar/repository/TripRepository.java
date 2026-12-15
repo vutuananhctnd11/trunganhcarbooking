@@ -1,7 +1,11 @@
 package com.example.trunganhcar.repository;
 
 import com.example.trunganhcar.entity.Trip;
+import com.example.trunganhcar.enums.TripStatus;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -13,6 +17,18 @@ import java.util.Optional;
 @Repository
 public interface TripRepository extends JpaRepository<Trip, Long> {
     Optional<Trip> findByCode(String code);
+
+    @Query("""
+            select t from Trip t
+            where t.messengerPsid = :psid and t.status in :statuses
+            order by case when t.pickupTime is null then 1 else 0 end, t.pickupTime, t.id
+            """)
+    List<Trip> findMessengerTrips(@Param("psid") String psid, @Param("statuses") List<TripStatus> statuses,
+                                 Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Trip t where t.code = :code")
+    Optional<Trip> findByCodeForUpdate(@Param("code") String code);
     boolean existsByCode(String code);
 
     /**

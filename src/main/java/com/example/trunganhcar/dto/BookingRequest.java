@@ -3,6 +3,7 @@ package com.example.trunganhcar.dto;
 import com.example.trunganhcar.annotation.ValidBookingRequest;
 import com.example.trunganhcar.annotation.ValidPhoneNumber;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -16,6 +17,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @ValidBookingRequest
+@JsonIgnoreProperties("pushNotification")
 public class BookingRequest {
 
     private String customerName;
@@ -58,6 +60,5 @@ public class BookingRequest {
 
     private String note;
 
-    private String pushNotification;
 }
 
