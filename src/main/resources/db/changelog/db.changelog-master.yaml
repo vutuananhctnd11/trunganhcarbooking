@@ -1,0 +1,33 @@
+# Append new changeSets for schema changes. Keep applied changeSets and their
+# referenced SQL files immutable so Liquibase can verify their checksums.
+databaseChangeLog:
+  - include:
+      file: 000-baseline.sql
+      relativeToChangelogFile: true
+  - changeSet:
+      id: 001-migrate-web-push-to-messenger
+      author: trunganhcar
+      dbms: mysql,mariadb
+      runInTransaction: false
+      changes:
+        - sqlFile:
+            path: db/manual/001_migrate_web_push_to_messenger.sql
+            splitStatements: true
+  - changeSet:
+      id: 002-move-trip-reviews
+      author: trunganhcar
+      dbms: mysql,mariadb
+      runInTransaction: false
+      changes:
+        - sqlFile:
+            path: db/manual/002_add_messenger_trip_reviews.sql
+            splitStatements: true
+  - changeSet:
+      id: 003-add-messenger-rewards
+      author: trunganhcar
+      dbms: mysql,mariadb
+      runInTransaction: false
+      changes:
+        - sqlFile:
+            path: db/manual/003_add_messenger_rewards.sql
+            splitStatements: true
