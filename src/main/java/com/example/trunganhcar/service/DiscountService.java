@@ -129,7 +129,7 @@ public class DiscountService {
 
         String cleanCode = code.trim().toUpperCase();
         Discount discount = discountRepository.findByCodeIgnoreCase(cleanCode)
-                .orElseThrow(() -> new CustomException(ErrorCode.DISCOUNT_NOT_FOUND, "Mã giảm giá '" + cleanCode + "' không tồn tại trong hệ thống!"));
+                .orElseThrow(() -> new CustomException(ErrorCode.DISCOUNT_NOT_FOUND));
 
         return calculateDiscount(discount, tripPrice);
     }

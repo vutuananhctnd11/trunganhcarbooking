@@ -15,6 +15,11 @@
       "key": "driverToken",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "telegramWebhookSecret",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -223,6 +228,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Telegram-Bot-Api-Secret-Token",
+                "value": "{{telegramWebhookSecret}}"
               }
             ],
             "body": {
@@ -234,7 +243,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "driver", "telegram", "webhook"]
             },
-            "description": "Xử lý CallbackQuery khi tài xế bấm nút trên Telegram Bot (ACCEPT: nhận chuyến, REJECT: từ chối, ARRIVING: đã đến điểm đón, DONE: hoàn thành chuyến)."
+            "description": "Xử lý CallbackQuery khi tài xế bấm nút trên Telegram. Khi thử trong Postman, đặt telegramWebhookSecret trùng với cấu hình telegram.webhook-secret của backend. Thiếu secret hoặc gửi sai giá trị sẽ nhận HTTP 403."
           }
         }
       ]

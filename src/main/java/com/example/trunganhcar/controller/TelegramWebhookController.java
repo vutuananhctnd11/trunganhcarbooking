@@ -34,8 +34,12 @@ public class TelegramWebhookController {
             @RequestHeader(name = "X-Telegram-Bot-Api-Secret-Token", required = false) String secret,
             @RequestBody Update update) {
         String expected = telegramProperties.getWebhookSecret();
-        if (expected.isBlank() || secret == null || !MessageDigest.isEqual(
+        boolean secretConfigured = !expected.isBlank();
+        boolean headerPresent = secret != null && !secret.isBlank();
+        if (!secretConfigured || !headerPresent || !MessageDigest.isEqual(
                 expected.getBytes(StandardCharsets.UTF_8), secret.getBytes(StandardCharsets.UTF_8))) {
+            log.warn("Từ chối webhook Telegram: secretConfigured={}, secretHeaderPresent={}",
+                    secretConfigured, headerPresent);
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         log.debug("Nhận webhook Telegram: updateId={}", update.getUpdateId());
