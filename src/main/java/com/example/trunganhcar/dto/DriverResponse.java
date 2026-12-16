@@ -27,6 +27,11 @@ public class DriverResponse {
     private String telegramChatId;
     private String avatarUrl;
     private Double rating;
+    private String bio;
+    private long totalReviews;
+    private long totalTrips;
+    private FeaturedReviewResponse featuredReview;
+    private Boolean isOwner;
     private String approvalStatus;
     private String rejectionReason;
 
@@ -55,7 +60,8 @@ public class DriverResponse {
                 .licensePlate(driver.getLicensePlate())
                 .telegramChatId(driver.getTelegramChatId())
                 .avatarUrl(driver.getAvatarUrl())
-                .rating(driver.getRating())
+                .rating(driver.getRating() == null ? 5.0 : driver.getRating())
+                .bio(driver.getBio())
                 .approvalStatus(driver.getApprovalStatus())
                 .rejectionReason(driver.getRejectionReason())
                 .approvedAt(driver.getApprovedAt())

@@ -2,6 +2,7 @@ package com.example.trunganhcar.repository;
 
 import com.example.trunganhcar.entity.Trip;
 import com.example.trunganhcar.enums.TripStatus;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -17,6 +18,20 @@ import java.util.Optional;
 @Repository
 public interface TripRepository extends JpaRepository<Trip, Long> {
     Optional<Trip> findByCode(String code);
+    Optional<Trip> findByCodeAndDriverId(String code, Long driverId);
+
+    @Query("""
+            select t from Trip t
+            where t.driverId = :driverId and (t.pickupTime < :now or t.status in (
+                com.example.trunganhcar.enums.TripStatus.COMPLETED,
+                com.example.trunganhcar.enums.TripStatus.CANCELLED))
+            order by t.pickupTime desc, t.id desc
+            """)
+    Page<Trip> findDriverTripHistory(@Param("driverId") Long driverId, @Param("now") LocalDateTime now,
+                                     Pageable pageable);
+
+    Optional<Trip> findFirstByDriverIdAndStatusAndPickupTimeAfterOrderByPickupTimeAscIdAsc(
+            Long driverId, TripStatus status, LocalDateTime pickupTime);
 
     @Query("""
             select t from Trip t
@@ -29,6 +44,22 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Trip t where t.code = :code")
     Optional<Trip> findByCodeForUpdate(@Param("code") String code);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Trip t where t.code = :code and t.driverId = :driverId")
+    Optional<Trip> findAssignedTripForUpdate(@Param("code") String code, @Param("driverId") Long driverId);
+
+    @Query(value = """
+            select exists (
+                select 1 from trips t
+                where t.driver_id = :driverId and t.id <> :tripId and t.status <> 'CANCELLED'
+                  and t.pickup_time < :busyUntil
+                  and coalesce(t.busy_until, timestampadd(MINUTE,
+                        coalesce(t.travel_time, 0) + coalesce(t.buffer_minutes, 30), t.pickup_time)) > :pickupTime
+            )
+            """, nativeQuery = true)
+    int hasDriverScheduleConflict(@Param("driverId") Long driverId, @Param("tripId") Long tripId,
+                                  @Param("pickupTime") LocalDateTime pickupTime, @Param("busyUntil") LocalDateTime busyUntil);
     boolean existsByCode(String code);
 
     /**

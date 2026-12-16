@@ -78,8 +78,11 @@ public class Driver {
     @Builder.Default
     private Boolean isActive = false;
 
+    @Column(name = "legacy_admin", nullable = false, updatable = false)
+    private boolean legacyAdmin;
+
     public boolean isAvailableForBooking() {
-        return Boolean.TRUE.equals(isActive) && "APPROVED".equalsIgnoreCase(approvalStatus);
+        return !legacyAdmin && Boolean.TRUE.equals(isActive) && "APPROVED".equalsIgnoreCase(approvalStatus);
     }
 
     @CreatedDate

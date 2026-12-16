@@ -4,12 +4,14 @@ import com.example.trunganhcar.dto.DriverReviewsResponse;
 import com.example.trunganhcar.dto.FeaturedReviewResponse;
 import com.example.trunganhcar.dto.ReviewResponse;
 import com.example.trunganhcar.dto.TripReviewResponse;
+import com.example.trunganhcar.entity.Driver;
 import com.example.trunganhcar.entity.Trip;
 import com.example.trunganhcar.enums.TripStatus;
 import com.example.trunganhcar.exception.CustomException;
 import com.example.trunganhcar.exception.ErrorCode;
 import com.example.trunganhcar.repository.DriverRepository;
 import com.example.trunganhcar.repository.TripReviewRepository;
+import com.example.trunganhcar.util.PhoneNumberUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -39,43 +41,53 @@ public class ReviewService {
         return new TripReviewResponse(trip.getCode(), review);
     }
 
-    public DriverReviewsResponse getDriverReviews(Long driverId, int page, int size, boolean includeComments) {
+    public DriverReviewsResponse getDriverReviews(Long driverId, int page, int size, boolean canViewInactiveDriver) {
         if (page < 0 || size < 1 || size > 50 || (long) page * size > Integer.MAX_VALUE) {
             throw new CustomException(ErrorCode.BAD_REQUEST, "page phải từ 0 và size phải từ 1 đến 50.");
         }
-        requireVisibleDriver(driverId, includeComments);
+        var driver = requireVisibleDriver(driverId, canViewInactiveDriver);
 
         var stats = reviews.getDriverReviewStats(driverId);
         PageRequest request = PageRequest.of(page, size);
-        List<ReviewResponse> entries = request.getOffset() >= stats.getTotalReviews()
+        List<FeaturedReviewResponse> entries = request.getOffset() >= stats.getTotalReviews()
                 ? List.of()
                 : reviews.findDriverReviews(driverId, request).stream()
-                        .map(entry -> new ReviewResponse(entry.getRating(),
-                                includeComments ? entry.getComment() : null, entry.getReviewedAt()))
+                        .map(entry -> new FeaturedReviewResponse(driverId, driver.getFullName(), entry.getRating(),
+                                entry.getComment(), PhoneNumberUtils.mask(entry.getCustomerPhone()), entry.getReviewedAt()))
                         .toList();
-        BigDecimal average = stats.getAverageRating() == null ? null
+        BigDecimal average = stats.getAverageRating() == null ? new BigDecimal("5.00")
                 : BigDecimal.valueOf(stats.getAverageRating()).setScale(2, RoundingMode.HALF_UP);
-        return new DriverReviewsResponse(driverId, average, stats.getTotalReviews(), page, size, entries);
+        var profile = new DriverReviewsResponse.DriverProfile(driver.getId(), driver.getFullName(),
+                driver.getAvatarUrl(), driver.getBio(), driver.getExperienceYears(), driver.getVehicleModel());
+        var featured = stats.getTotalReviews() == 0 ? null
+                : reviews.findFeaturedReviews(driverId, canViewInactiveDriver, PageRequest.of(0, 1)).stream()
+                        .findFirst().map(this::toFeaturedReview).orElse(null);
+        return new DriverReviewsResponse(driverId, profile, average, stats.getTotalReviews(), page, size, entries, featured);
     }
 
-    public List<FeaturedReviewResponse> getFeaturedReviews(Long driverId, int limit, boolean includeComments) {
+    public List<FeaturedReviewResponse> getFeaturedReviews(Long driverId, int limit, boolean canViewInactiveDriver) {
         if (limit < 1 || limit > 10) {
             throw new CustomException(ErrorCode.BAD_REQUEST, "limit phải từ 1 đến 10.");
         }
-        boolean showComments = driverId != null && includeComments;
+        boolean includeInactive = driverId != null && canViewInactiveDriver;
         if (driverId != null) {
-            requireVisibleDriver(driverId, showComments);
+            requireVisibleDriver(driverId, includeInactive);
         }
 
-        return reviews.findFeaturedReviews(driverId, showComments, PageRequest.of(0, limit)).stream()
-                .map(entry -> new FeaturedReviewResponse(entry.getDriverId(), entry.getDriverName(),
-                        entry.getRating(), showComments ? entry.getComment() : null, entry.getReviewedAt()))
+        return reviews.findFeaturedReviews(driverId, includeInactive, PageRequest.of(0, limit)).stream()
+                .map(this::toFeaturedReview)
                 .toList();
     }
 
-    private void requireVisibleDriver(Long driverId, boolean includeComments) {
-        drivers.findById(driverId)
-                .filter(driver -> includeComments || driver.isAvailableForBooking())
+    private FeaturedReviewResponse toFeaturedReview(TripReviewRepository.FeaturedReviewEntry entry) {
+        return new FeaturedReviewResponse(entry.getDriverId(), entry.getDriverName(), entry.getRating(),
+                entry.getComment(), PhoneNumberUtils.mask(entry.getCustomerPhone()), entry.getReviewedAt());
+    }
+
+    private Driver requireVisibleDriver(Long driverId, boolean canViewInactiveDriver) {
+        return drivers.findById(driverId)
+                .filter(driver -> !driver.isLegacyAdmin())
+                .filter(driver -> canViewInactiveDriver || driver.isAvailableForBooking())
                 .orElseThrow(() -> new CustomException(ErrorCode.DRIVER_NOT_FOUND));
     }
 }

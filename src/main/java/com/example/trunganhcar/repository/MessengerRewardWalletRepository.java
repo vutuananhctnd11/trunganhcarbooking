@@ -13,13 +13,13 @@ import java.util.Optional;
 public interface MessengerRewardWalletRepository extends JpaRepository<MessengerRewardWallet, String> {
     @Modifying
     @Query(value = """
-            INSERT INTO messenger_reward_wallets (messenger_psid, balance)
-            VALUES (:psid, :amount)
+            INSERT INTO phone_reward_wallets (phone_number, balance)
+            VALUES (:phone, :amount)
             ON DUPLICATE KEY UPDATE balance = balance + :amount
             """, nativeQuery = true)
-    void credit(@Param("psid") String psid, @Param("amount") long amount);
+    void credit(@Param("phone") String phone, @Param("amount") long amount);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select w from MessengerRewardWallet w where w.messengerPsid = :psid")
-    Optional<MessengerRewardWallet> findForUpdate(@Param("psid") String psid);
+    @Query("select w from MessengerRewardWallet w where w.phoneNumber = :phone")
+    Optional<MessengerRewardWallet> findForUpdate(@Param("phone") String phone);
 }

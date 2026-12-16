@@ -1,183 +1,143 @@
-# API đánh giá chuyến đi và tài xế
+# API đánh giá và hồ sơ tài xế
 
-Các API dưới đây hiển thị đánh giá đã ghi nhận qua Messenger trên trang theo dõi chuyến, hồ sơ tài xế và trang chủ. Dùng địa chỉ backend của môi trường hiện tại làm `baseUrl`, ví dụ `http://localhost:8080`. Có thể thử trực tiếp trong thư mục **11. Review APIs** của [Postman collection](../src/main/resources/trunganhcar_postman_collection.json).
+Dùng địa chỉ backend của môi trường hiện tại làm `baseUrl`. Mọi phản hồi thành công đặt dữ liệu trong `data` và trả `success: true`.
 
-| Màn hình | Request | Giá trị dùng để gọi |
+| Màn hình | Endpoint | Quyền truy cập |
 | --- | --- | --- |
-| Theo dõi chuyến | `GET /api/v1/trips/{code}/review` | Mã chuyến `code` từ màn hình theo dõi hoặc phản hồi đặt xe |
-| Hồ sơ tài xế | `GET /api/v1/drivers/{driverId}/reviews?page=0&size=10` | ID tài xế đang hiển thị |
-| Khối đánh giá nổi bật | `GET /api/v1/reviews/featured?limit=5` | Thêm `driverId` nếu cần lọc theo một tài xế |
+| Danh sách tài xế | `GET /api/v1/drivers` | Công khai với tài xế đang nhận đặt xe. Admin có thể xem thêm tài xế khác. |
+| Chi tiết tài xế trong trang quản trị | `GET /api/v1/drivers/{id}` | Bearer token của admin. |
+| Hồ sơ và đánh giá của một tài xế | `GET /api/v1/drivers/{driverId}/reviews?page=0&size=10` | Công khai với tài xế đang nhận đặt xe. Admin và chính tài xế có thể xem khi tài xế ngừng nhận đặt xe. |
+| Đánh giá nổi bật trên trang chủ | `GET /api/v1/reviews/featured?limit=5` | Công khai với tài xế đang nhận đặt xe. |
+| Theo dõi chuyến | `GET /api/v1/trips/{code}/review` | Công khai qua mã chuyến. |
 
-Các phản hồi thành công có `success: true` và dữ liệu trong `data`. `timestamp` là thời điểm phản hồi. `reviewedAt` là thời điểm đánh giá. Hai trường dùng dạng `yyyy-MM-dd'T'HH:mm:ss` không kèm múi giờ.
+## Dữ liệu dùng chung cho thẻ đánh giá
 
-## Đánh giá chuyến đi
+FE có thể dùng cùng một component cho `data.reviews[]` của API đánh giá theo tài xế, `data[]` của API đánh giá nổi bật và `featuredReview` trong dữ liệu tài xế.
 
-Gọi bằng mã chuyến, không cần Bearer token.
-
-```bash
-curl 'http://localhost:8080/api/v1/trips/aB3dE5gH7j/review'
-```
-
-### HTTP 200 · Có đánh giá
-
-```json
-{
-  "status": 200,
-  "success": true,
-  "message": "Thành công",
-  "data": {
-    "tripCode": "aB3dE5gH7j",
-    "review": {
-      "rating": 5,
-      "comment": "Tài xế đến đúng giờ, xe sạch.",
-      "reviewedAt": "2026-12-14T16:20:00"
-    }
-  },
-  "timestamp": "2026-12-15T10:00:00"
+```ts
+type DriverReview = {
+  driverId: number
+  driverName: string
+  rating: number
+  comment?: string
+  customerPhone?: string
+  reviewedAt: string | null
 }
 ```
 
-### HTTP 200 · Chưa có đánh giá
+`comment` được trả khi có nội dung. `customerPhone` chỉ giữ hai chữ số đầu và một chữ số cuối, ví dụ `09*******8`. Nếu thiếu số điện thoại hợp lệ, trường này được bỏ qua. `reviewedAt` có dạng `yyyy-MM-dd'T'HH:mm:ss` và có thể bằng `null` với dữ liệu cũ.
+
+## Danh sách và chi tiết tài xế
+
+`GET /api/v1/drivers` trả `data` là mảng tài xế. `GET /api/v1/drivers/{id}` trả `data` là một tài xế. Cả hai dùng cùng cấu trúc cho các trường dưới đây.
 
 ```json
 {
-  "status": 200,
-  "success": true,
-  "message": "Thành công",
-  "data": {
-    "tripCode": "aB3dE5gH8k",
-    "review": null
-  },
-  "timestamp": "2026-12-15T10:00:00"
+  "id": 1,
+  "fullName": "Trung Anh",
+  "vehicleModel": "VinFast Limo Green",
+  "licensePlate": "35H - 182.29",
+  "experienceYears": 8,
+  "rating": 4.5,
+  "totalReviews": 2,
+  "totalTrips": 18,
+  "isOwner": false,
+  "featuredReview": {
+    "driverId": 1,
+    "driverName": "Trung Anh",
+    "rating": 5,
+    "comment": "Tài xế đến đúng giờ, xe sạch.",
+    "customerPhone": "09*******8",
+    "reviewedAt": "2026-12-14T16:20:00"
+  }
 }
 ```
 
-`data.review: null` cũng được trả về khi chuyến chưa hoàn thành. FE có thể hiển thị “Chưa có đánh giá”. Với góp ý cũ, `rating` và `reviewedAt` có thể bằng `null`. Nếu `comment` có giá trị, FE vẫn hiển thị nội dung góp ý và ẩn các trường thiếu dữ liệu.
+- `rating` là điểm trung bình từ đánh giá của các chuyến đã hoàn thành. Khi `totalReviews = 0`, API trả 5 sao mặc định.
+- `totalTrips` đếm tất cả chuyến đã hoàn thành, gồm cả chuyến chưa được đánh giá.
+- `featuredReview` là một đánh giá 4–5 sao. Nếu có nhiều đánh giá, API ưu tiên số sao cao hơn rồi đến thời điểm mới hơn. Nếu chưa có đánh giá đạt mức này, giá trị là `null`.
+- Dùng `id` để mở màn “Xem thêm” và gọi API đánh giá theo tài xế. FE công khai có thể lấy trực tiếp `featuredReview` từ danh sách tài xế.
+- `isOwner` dựa trên `app.driver.owner-phone`. Các trường hiện có như `avatarUrl`, `bio` và `isActive` dùng để hiển thị hồ sơ.
 
-## Đánh giá tài xế
+## Hồ sơ và đánh giá của một tài xế
 
-| Tham số | Mặc định | Cách dùng |
+`GET /api/v1/drivers/{driverId}/reviews?page=0&size=10`
+
+Màn đánh giá của một tài xế dùng request này để lấy `data.driver` cho phần hồ sơ và avatar, `data.featuredReview` cho thẻ đánh giá nổi bật, và `data.reviews` cho danh sách phân trang. Khi mở màn từ một thẻ nổi bật, dùng `driverId` trên thẻ làm tham số đường dẫn.
+
+| Tham số | Mặc định | Giá trị |
 | --- | --- | --- |
-| `page` | `0` | Số nguyên từ 0. Tăng thêm 1 khi tải trang kế tiếp. |
-| `size` | `10` | Số nguyên từ 1 đến 50. |
-
-Khách xem điểm và ngày đánh giá của tài xế đang nhận đặt xe. Để nhận thêm `comment` khi có góp ý, gửi `Authorization: Bearer <token>` của admin hoặc của chính tài xế được đánh giá.
-
-```bash
-curl 'http://localhost:8080/api/v1/drivers/1/reviews?page=0&size=10'
-curl 'http://localhost:8080/api/v1/drivers/1/reviews?page=0&size=10' \
-  --header "Authorization: Bearer $TOKEN"
-```
-
-### HTTP 200 · Danh sách công khai
+| `page` | `0` | Số nguyên từ 0 |
+| `size` | `10` | Số nguyên từ 1 đến 50 |
 
 ```json
 {
-  "status": 200,
   "success": true,
-  "message": "Thành công",
   "data": {
     "driverId": 1,
+    "driver": {
+      "id": 1,
+      "fullName": "Trung Anh",
+      "avatarUrl": "https://example.com/drivers/1.jpg",
+      "bio": "Tài xế phục vụ tuyến Hà Nội",
+      "experienceYears": 8,
+      "vehicleModel": "VinFast Limo Green"
+    },
     "averageRating": 4.5,
     "totalReviews": 2,
     "page": 0,
     "size": 10,
-    "reviews": [
-      {
-        "rating": 5,
-        "reviewedAt": "2026-12-14T16:20:00"
-      },
-      {
-        "rating": 4,
-        "reviewedAt": "2026-12-13T14:15:00"
-      }
-    ]
-  },
-  "timestamp": "2026-12-15T10:00:00"
-}
-```
-
-Khi dùng token đủ quyền, từng mục trong `data.reviews` có thể có thêm trường `comment`:
-
-```json
-{
-  "rating": 5,
-  "comment": "Tài xế đến đúng giờ, xe sạch.",
-  "reviewedAt": "2026-12-14T16:20:00"
-}
-```
-
-`averageRating` và `totalReviews` được tính từ tất cả đánh giá có số sao hợp lệ của các chuyến đã hoàn thành của tài xế. `reviews` là dữ liệu của trang hiện tại, sắp xếp từ mới đến cũ. Hiện nút “Xem thêm” khi `(data.page + 1) * data.size < data.totalReviews`. Yêu cầu trang vượt quá cuối danh sách vẫn trả HTTP 200, với `reviews: []` và số liệu tổng hợp của tài xế.
-
-### HTTP 200 · Tài xế chưa có đánh giá
-
-```json
-{
-  "status": 200,
-  "success": true,
-  "message": "Thành công",
-  "data": {
-    "driverId": 2,
-    "averageRating": null,
-    "totalReviews": 0,
-    "page": 0,
-    "size": 10,
-    "reviews": []
-  },
-  "timestamp": "2026-12-15T10:00:00"
-}
-```
-
-Khi `totalReviews === 0`, hiển thị “Chưa có đánh giá”. Dùng `averageRating` từ API này làm điểm trung bình trên hồ sơ tài xế.
-
-## Đánh giá nổi bật
-
-Dùng API này cho khối đánh giá nổi bật trên trang chủ hoặc hồ sơ tài xế. `limit` mặc định là `5` và nhận số nguyên từ `1` đến `10`. Thêm `driverId` để chỉ lấy đánh giá của một tài xế.
-
-```bash
-curl 'http://localhost:8080/api/v1/reviews/featured?limit=5'
-curl 'http://localhost:8080/api/v1/reviews/featured?driverId=1&limit=3'
-```
-
-API chọn đánh giá 4–5 sao của các chuyến đã hoàn thành, ưu tiên điểm cao rồi đến đánh giá mới. Danh sách công khai hiển thị đánh giá của tài xế đang nhận đặt xe. Khi lọc theo `driverId`, Bearer token của admin hoặc chính tài xế cho phép xem thêm `comment` nếu có. Nội dung góp ý trong danh sách chung được giữ riêng tư.
-
-### HTTP 200 · Có đánh giá nổi bật
-
-```json
-{
-  "status": 200,
-  "success": true,
-  "message": "Thành công",
-  "data": [
-    {
+    "featuredReview": {
       "driverId": 1,
       "driverName": "Trung Anh",
       "rating": 5,
+      "comment": "Tài xế đến đúng giờ, xe sạch.",
+      "customerPhone": "09*******8",
       "reviewedAt": "2026-12-14T16:20:00"
-    }
-  ],
-  "timestamp": "2026-12-15T10:00:00"
+    },
+    "reviews": [
+      {
+        "driverId": 1,
+        "driverName": "Trung Anh",
+        "rating": 5,
+        "comment": "Tài xế đến đúng giờ, xe sạch.",
+        "customerPhone": "09*******8",
+        "reviewedAt": "2026-12-14T16:20:00"
+      },
+      {
+        "driverId": 1,
+        "driverName": "Trung Anh",
+        "rating": 4,
+        "customerPhone": "03*******5",
+        "reviewedAt": "2026-12-13T14:15:00"
+      }
+    ]
+  }
 }
 ```
 
-Khi `data` là `[]`, FE có thể ẩn khối đánh giá nổi bật. `reviewedAt` có thể bằng `null` với dữ liệu cũ.
+- `driver.avatarUrl` có thể bằng `null`. FE có thể dùng avatar mặc định trong trường hợp này.
+- `featuredReview` được chọn từ toàn bộ đánh giá 4–5 sao của tài xế, ưu tiên điểm cao rồi đến đánh giá mới. Trường này bằng `null` khi chưa có đánh giá đủ điều kiện. Đánh giá nổi bật vẫn có thể xuất hiện trong `reviews`.
+- `reviews` gồm đánh giá 1–5 sao của chuyến đã hoàn thành, sắp xếp từ mới đến cũ. Hiển thị “Tải thêm” khi `(page + 1) * size < totalReviews`. Từ trang thứ hai, FE chỉ cần nối thêm `reviews`.
+- `averageRating` và `totalReviews` tính trên toàn bộ đánh giá hợp lệ. Trang vượt quá cuối danh sách trả `reviews: []` và vẫn có dữ liệu hồ sơ cùng đánh giá nổi bật nếu có. Tài xế chưa có đánh giá trả `averageRating: 5`, `totalReviews: 0`, `reviews: []` và `featuredReview: null`.
+
+## Đánh giá nổi bật trên trang chủ
+
+`GET /api/v1/reviews/featured?limit=5`
+
+API trả `data` là mảng `DriverReview`, gồm các đánh giá 4–5 sao của chuyến đã hoàn thành. Kết quả ưu tiên số sao cao rồi đến thời điểm mới. `limit` từ 1 đến 10, mặc định là 5. Dùng `driverId` để lọc theo tài xế. Với bộ lọc này, admin và chính tài xế có thể xem kết quả của tài xế ngừng nhận đặt xe. Nếu `data` là `[]`, FE có thể ẩn khối đánh giá nổi bật.
+
+## Đánh giá theo mã chuyến
+
+`GET /api/v1/trips/{code}/review` trả `data.tripCode` và `data.review`. Nếu có đánh giá, `review` chứa `rating`, `comment` nếu có và `reviewedAt`. `review` bằng `null` nếu chưa có đánh giá hoặc chuyến chưa hoàn thành.
 
 ## Lỗi và cách xử lý trên FE
 
 | HTTP | `errorCode` | Tình huống |
 | --- | --- | --- |
-| `400` | `BAD_REQUEST` | ID, tham số phân trang hoặc `limit` sai định dạng hoặc ngoài phạm vi. |
+| `400` | `BAD_REQUEST` | ID hoặc tham số phân trang sai định dạng hay ngoài phạm vi. |
+| `401` / `403` | `UNAUTHORIZED` / `FORBIDDEN` | Thiếu quyền gọi API chi tiết của admin. |
+| `404` | `DRIVER_NOT_FOUND` | Tài xế không tồn tại hoặc tài xế không hiển thị với quyền hiện tại. |
 | `404` | `TRIP_NOT_FOUND` | Mã chuyến không tồn tại. |
-| `404` | `DRIVER_NOT_FOUND` | ID tài xế không tồn tại hoặc tài xế không hiển thị với quyền hiện tại. |
 
-Phản hồi lỗi có `success: false` và không có `data`. FE có thể dùng `errorCode` để chọn trạng thái hiển thị và `message` để báo lỗi.
-
-```json
-{
-  "status": 400,
-  "success": false,
-  "message": "page phải từ 0 và size phải từ 1 đến 50.",
-  "errorCode": "BAD_REQUEST",
-  "timestamp": "2026-12-15T10:00:00"
-}
-```
+Phản hồi lỗi có `success: false`. Dùng `errorCode` để chọn trạng thái giao diện và `message` để hiển thị thông báo.

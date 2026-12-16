@@ -9,11 +9,11 @@ import lombok.Setter;
 
 @Entity
 @Getter
-@Table(name = "messenger_reward_wallets")
+@Table(name = "phone_reward_wallets")
 public class MessengerRewardWallet {
     @Id
-    @Column(name = "messenger_psid", length = 64)
-    private String messengerPsid;
+    @Column(name = "phone_number", length = 20)
+    private String phoneNumber;
 
     @Setter
     @Column(nullable = false)

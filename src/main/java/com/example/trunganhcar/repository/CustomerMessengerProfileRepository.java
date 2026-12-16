@@ -6,7 +6,18 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
+
 public interface CustomerMessengerProfileRepository extends JpaRepository<CustomerMessengerProfile, String> {
+    List<CustomerMessengerProfile> findByMessengerPsidOrderByPhoneNumber(String messengerPsid);
+
+    @Query(value = """
+            SELECT DISTINCT messenger_psid
+            FROM customer_messenger_profiles
+            WHERE REGEXP_REPLACE(REGEXP_REPLACE(TRIM(phone_number), '[[:space:].-]', ''), '^[+]84', '0') = :phone
+            """, nativeQuery = true)
+    List<String> findOwnersOfPhone(@Param("phone") String phone);
+
     @Modifying
     @Query(value = """
             INSERT INTO customer_messenger_profiles (phone_number, messenger_psid, updated_at)

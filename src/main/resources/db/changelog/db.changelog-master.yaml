@@ -34,3 +34,12 @@ databaseChangeLog:
   - include:
       file: 004-split-accounts.sql
       relativeToChangelogFile: true
+  - include:
+      file: 005-retire-driver-credentials.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 006-phone-rewards.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 007-backfill-driver-rating.sql
+      relativeToChangelogFile: true

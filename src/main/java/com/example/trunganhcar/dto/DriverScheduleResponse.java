@@ -1,6 +1,7 @@
 package com.example.trunganhcar.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -52,8 +53,10 @@ public class DriverScheduleResponse {
     @AllArgsConstructor
     public static class BusyTripDto {
         @JsonProperty("trip_id")
+        @JsonInclude(JsonInclude.Include.ALWAYS)
         private Long tripId;
 
+        @JsonInclude(JsonInclude.Include.ALWAYS)
         private String route;
 
         @JsonProperty("time_display")

@@ -55,7 +55,7 @@ public class DriverAuthService {
             throw new CustomException("Số điện thoại không được để trống!");
         }
 
-        if (driverRepository.findByPhone(cleanPhone).isPresent() || accountRepository.findByUsername(cleanPhone).isPresent()) {
+        if (driverRepository.findByPhone(cleanPhone).isPresent() || accountRepository.existsByUsername(cleanPhone)) {
             throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
         }
 
@@ -109,20 +109,17 @@ public class DriverAuthService {
     @Transactional(readOnly = true)
     public DriverAuthResponse login(DriverLoginRequest request) {
         String inputPhone = request.getPhone() == null ? "" : request.getPhone().trim();
-        String cleanPhone = inputPhone.replaceAll("[^0-9]", "");
-        log.info("Xử lý đăng nhập tài xế SĐT: {}", cleanPhone);
-
-        Account account = accountRepository.findByUsername(cleanPhone)
-                .or(() -> cleanPhone.equals(inputPhone) ? Optional.empty() : accountRepository.findByUsername(inputPhone))
-                .filter(a -> a.getRole() == Role.ROLE_DRIVER && a.getDriver() != null && a.isEnabled())
+        Account account = findDriverAccount(inputPhone)
+                .filter(Account::isEnabled)
                 .orElseThrow(() -> new CustomException(ErrorCode.INVALID_CREDENTIALS));
 
-        if (!matchesPassword(request.getPassword(), account)
-                || (DEMO_PHONE.equals(account.getUsername()) && "123456".equals(request.getPassword()))) {
+        Driver driver = account.getDriver();
+        String password = request.getPassword();
+        if (password == null || !(matchesPassword(password, account)
+                        || (!password.equals(password.trim()) && matchesPassword(password.trim(), account)))) {
             throw new CustomException(ErrorCode.INVALID_CREDENTIALS);
         }
 
-        Driver driver = account.getDriver();
         // Kiểm tra trạng thái phê duyệt của tài xế
         if ("PENDING".equalsIgnoreCase(driver.getApprovalStatus())) {
             throw new CustomException("Tài khoản của bạn đang chờ Admin phê duyệt. Vui lòng liên hệ Admin để được kích hoạt!");
@@ -138,6 +135,28 @@ public class DriverAuthService {
         }
 
         return authenticatedResponse(account, DriverResponse.fromEntity(driver));
+    }
+
+    private Optional<Account> findDriverAccount(String inputPhone) {
+        if (inputPhone.isBlank() || !inputPhone.matches("[+0-9() .-]+")) {
+            return Optional.empty();
+        }
+        var exact = accountRepository.findByUsername(inputPhone)
+                .filter(account -> account.getRole() == Role.ROLE_DRIVER && account.getDriver() != null);
+        if (exact.isPresent()) {
+            return exact;
+        }
+        String local = localPhone(inputPhone);
+        if (local.isEmpty()) {
+            return Optional.empty();
+        }
+        String international = local.matches("0[0-9]{9}") ? "84" + local.substring(1) : local;
+        var matches = accountRepository.findDriverAccountsByPhoneVariants(local, international);
+        return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
+    }
+
+    private String localPhone(String phone) {
+        return phone.replaceAll("[^0-9]", "").replaceFirst("^84(?=[0-9]{9}$)", "0");
     }
 
     /**

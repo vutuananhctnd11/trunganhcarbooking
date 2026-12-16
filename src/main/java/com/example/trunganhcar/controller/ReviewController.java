@@ -32,8 +32,8 @@ public class ReviewController {
         return ApiResponse.success(reviews.getTripReview(code));
     }
 
-    @Operation(summary = "Lấy điểm trung bình và danh sách đánh giá của tài xế",
-            description = "Trang bắt đầu từ 0, tối đa 50 đánh giá mỗi trang. Nội dung góp ý chỉ hiển thị cho admin và tài xế được đánh giá.")
+    @Operation(summary = "Lấy hồ sơ, đánh giá nổi bật và danh sách đánh giá của tài xế",
+            description = "Trả thông tin tài xế, một đánh giá nổi bật và danh sách phân trang. Trang bắt đầu từ 0, tối đa 50 mục. Số điện thoại khách được che.")
     @GetMapping("/drivers/{driverId}/reviews")
     public ApiResponse<DriverReviewsResponse> getDriverReviews(
             @PathVariable Long driverId,
@@ -41,7 +41,7 @@ public class ReviewController {
             @RequestParam(defaultValue = "10") int size,
             Authentication authentication) {
         return ApiResponse.success(reviews.getDriverReviews(driverId, page, size,
-                canReadDriverComments(driverId, authentication)));
+                canViewInactiveDriver(driverId, authentication)));
     }
 
     @Operation(summary = "Lấy các đánh giá nổi bật",
@@ -52,10 +52,10 @@ public class ReviewController {
             @RequestParam(defaultValue = "5") int limit,
             Authentication authentication) {
         return ApiResponse.success(reviews.getFeaturedReviews(driverId, limit,
-                driverId != null && canReadDriverComments(driverId, authentication)));
+                driverId != null && canViewInactiveDriver(driverId, authentication)));
     }
 
-    private boolean canReadDriverComments(Long driverId, Authentication authentication) {
+    private boolean canViewInactiveDriver(Long driverId, Authentication authentication) {
         return authentication != null && authentication.getAuthorities().stream()
                 .anyMatch(authority -> Role.ROLE_ADMIN.name().equals(authority.getAuthority())
                         || (Role.ROLE_DRIVER.name().equals(authority.getAuthority())

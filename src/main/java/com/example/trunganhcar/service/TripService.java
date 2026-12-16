@@ -4,6 +4,7 @@ import com.example.trunganhcar.config.TelegramProperties;
 import com.example.trunganhcar.dto.BookingRequest;
 import com.example.trunganhcar.dto.ConflictingTripDto;
 import com.example.trunganhcar.dto.DiscountValidateResponse;
+import com.example.trunganhcar.dto.DriverTripUpdateRequest;
 import com.example.trunganhcar.dto.TripAvailabilityRequest;
 import com.example.trunganhcar.dto.TripAvailabilityResponse;
 import com.example.trunganhcar.dto.TripResponse;
@@ -28,11 +29,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.List;
@@ -165,7 +169,7 @@ public class TripService {
                 .map(CustomerMessengerProfile::getMessengerPsid).orElse(null);
         if (request.getDiscountCode() != null && !request.getDiscountCode().isBlank()) {
             discountCode = request.getDiscountCode().trim().toUpperCase();
-            DiscountValidateResponse discountRes = discountService.consumeForBooking(discountCode, calculatedBasePrice, customerPsid);
+            DiscountValidateResponse discountRes = discountService.consumeForBooking(discountCode, calculatedBasePrice, customerPhone, customerPsid);
             discountAmount = discountRes.getDiscountAmount();
             calculatedBasePrice = discountRes.getFinalPrice();
         }
@@ -205,13 +209,7 @@ public class TripService {
         // Bắn sự kiện BookingCreatedEvent (Event-driven) cho Telegram bot xử lý
         eventPublisher.publishEvent(new BookingCreatedEvent(this, savedTrip));
 
-        Driver driver = savedTrip.getDriverId() != null 
-                ? driverRepository.findById(savedTrip.getDriverId()).orElse(null) : null;
-        if (driver == null) {
-            driver = driverRepository.findById(1L)
-                    .orElseGet(() -> driverRepository.findAll().stream().findFirst().orElse(null));
-        }
-        TripResponse response = TripResponse.fromEntity(savedTrip, driver, baseUrl);
+        TripResponse response = TripResponse.fromEntity(savedTrip, findDriverForTripResponse(savedTrip), baseUrl);
         response.setMessengerLink(messengerService.referralLink(savedTrip.getCode(), savedTrip.getMessengerLinkNonce()));
         return response;
     }
@@ -252,6 +250,11 @@ public class TripService {
         LocalDateTime busyUntil = pickupTime.plusMinutes(travelTime).plusMinutes(bufferMinutes);
 
         Long driverId = request.getDriverId();
+        if (driverId != null) {
+            driverRepository.findById(driverId)
+                    .filter(Driver::isAvailableForBooking)
+                    .orElseThrow(() -> new CustomException(ErrorCode.DRIVER_NOT_FOUND));
+        }
         List<Trip> conflicts = tripRepository.findConflictingTrips(driverId, pickupTime, busyUntil);
 
         if (conflicts.isEmpty()) {
@@ -324,13 +327,18 @@ public class TripService {
     @Transactional(readOnly = true)
     public TripResponse getTripByCode(String code, String baseUrl) {
         Trip trip = findTripByCode(code);
-        Driver driver = trip.getDriverId() != null 
-                ? driverRepository.findById(trip.getDriverId()).orElse(null) : null;
-        if (driver == null) {
-            driver = driverRepository.findById(1L)
-                    .orElseGet(() -> driverRepository.findAll().stream().findFirst().orElse(null));
+        return TripResponse.fromEntity(trip, findDriverForTripResponse(trip), baseUrl);
+    }
+
+    private Driver findDriverForTripResponse(Trip trip) {
+        if (trip.getDriverId() != null) {
+            return driverRepository.findById(trip.getDriverId()).orElse(null);
         }
-        return TripResponse.fromEntity(trip, driver, baseUrl);
+        return driverRepository.findById(1L)
+                .filter(driver -> !driver.isLegacyAdmin())
+                .orElseGet(() -> driverRepository.findAll().stream()
+                        .filter(driver -> !driver.isLegacyAdmin())
+                        .findFirst().orElse(null));
     }
 
     /**
@@ -359,7 +367,7 @@ public class TripService {
                         .map(TripReview::getRating).orElse(null)));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Optional<TripReview> saveMessengerRating(String psid, String code, int rating) {
         if (rating < 1 || rating > 5) {
             return Optional.empty();
@@ -369,11 +377,20 @@ public class TripService {
                 .map(trip -> tripReviews.findById(trip.getId()).orElseGet(() -> new TripReview(trip)))
                 .filter(review -> review.getRating() == null)
                 .map(review -> {
+                    Long driverId = review.getTrip().getDriverId();
+                    Optional<Driver> driver = driverId == null ? Optional.empty()
+                            : driverRepository.findByIdForUpdate(driverId);
                     review.setRating(rating);
                     review.setReviewedAt(LocalDateTime.now());
                     // Chỉ cộng khi ghi số sao lần đầu. Nếu lưu đánh giá thất bại, tiền thưởng cũng rollback.
-                    review.setRewardAmount(messengerRewards.awardReview(psid, review.getTrip().getEstimatedPrice()));
-                    return tripReviews.save(review);
+                    review.setRewardAmount(messengerRewards.awardReview(review.getTrip().getCustomerPhone(),
+                            review.getTrip().getEstimatedPrice()));
+                    TripReview saved = tripReviews.saveAndFlush(review);
+                    driver.filter(d -> !d.isLegacyAdmin()).ifPresent(d -> {
+                        Double average = tripReviews.findAverageRating(driverId);
+                        d.setRating(average == null ? 5.0 : average);
+                    });
+                    return saved;
                 });
     }
 
@@ -394,12 +411,60 @@ public class TripService {
                 && trip.getStatus() == TripStatus.COMPLETED;
     }
 
-    /**
-     * Cập nhật trạng thái chuyến đi theo Trip State Machine
-     */
     @Transactional
-    public Trip updateTripStatus(String code, TripStatus newStatus, String note) {
-        return changeTripStatus(findTripByCode(code), newStatus, note);
+    public Optional<Trip> completeTripIfDue(String code, LocalDateTime cutoff) {
+        return tripRepository.findByCodeForUpdate(code)
+                .filter(trip -> trip.getBusyUntil() != null && !trip.getBusyUntil().isAfter(cutoff))
+                .filter(trip -> List.of(TripStatus.CONFIRMED, TripStatus.ARRIVING, TripStatus.IN_TRIP)
+                        .contains(trip.getStatus()))
+                .map(trip -> changeTripStatus(trip, TripStatus.COMPLETED, "Cuốc xe đã kết thúc theo lịch trình"));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public TripResponse updateAssignedTrip(Long driverId, String code, DriverTripUpdateRequest request) {
+        Trip trip = tripRepository.findAssignedTripForUpdate(code, driverId)
+                .orElseThrow(() -> new CustomException(ErrorCode.TRIP_NOT_FOUND));
+        if (request.status() == null && request.estimatedPrice() == null
+                && request.pickupTime() == null && request.busyUntil() == null) {
+            throw new CustomException(ErrorCode.BAD_REQUEST, "Cần cung cấp ít nhất một trường để cập nhật.");
+        }
+        if (trip.getStatus() == TripStatus.COMPLETED || trip.getStatus() == TripStatus.CANCELLED) {
+            throw new CustomException(ErrorCode.INVALID_TRIP_STATUS, "Chuyến đi đã kết thúc.");
+        }
+        TripStatus target = request.status() != null ? request.status() : trip.getStatus();
+        validateStateTransition(trip.getStatus(), target);
+        Driver driver = driverRepository.findByIdForUpdate(driverId)
+                .orElseThrow(() -> new CustomException(ErrorCode.DRIVER_NOT_FOUND));
+        if (request.pickupTime() != null || request.busyUntil() != null) {
+            updateAssignedTripTiming(trip, target, request);
+        }
+        if (request.estimatedPrice() != null) {
+            trip.setEstimatedPrice(request.estimatedPrice());
+        }
+        if (target != trip.getStatus()) {
+            trip = changeTripStatus(trip, target, null);
+        }
+        return TripResponse.fromEntity(trip, driver, null);
+    }
+
+    private void updateAssignedTripTiming(Trip trip, TripStatus target, DriverTripUpdateRequest request) {
+        LocalDateTime pickup = request.pickupTime() != null ? request.pickupTime() : trip.getPickupTime();
+        LocalDateTime busyUntil = request.busyUntil();
+        if (busyUntil == null) {
+            busyUntil = trip.getBusyUntil() != null
+                    ? pickup.plus(Duration.between(trip.getPickupTime(), trip.getBusyUntil()))
+                    : pickup.plusMinutes(trip.getTravelTime() != null ? trip.getTravelTime() : 0)
+                            .plusMinutes(trip.getBufferMinutes() != null ? trip.getBufferMinutes() : 30);
+        }
+        if (!busyUntil.isAfter(pickup)) {
+            throw new CustomException(ErrorCode.BAD_REQUEST, "Thời điểm hết bận phải sau giờ đón.");
+        }
+        if (target != TripStatus.CANCELLED
+                && tripRepository.hasDriverScheduleConflict(trip.getDriverId(), trip.getId(), pickup, busyUntil) != 0) {
+            throw new CustomException(ErrorCode.INVALID_TRIP_STATUS, "Khung giờ đã trùng với chuyến khác của tài xế.");
+        }
+        trip.setPickupTime(pickup);
+        trip.setBusyUntil(busyUntil);
     }
 
     public String getTelegramChatId(Trip trip) {
@@ -441,6 +506,10 @@ public class TripService {
     private Trip changeTripStatus(Trip trip, TripStatus newStatus, String note) {
         TripStatus oldStatus = trip.getStatus();
         validateStateTransition(oldStatus, newStatus);
+        if (oldStatus != newStatus && newStatus == TripStatus.COMPLETED && trip.getPickupTime() != null
+                && trip.getPickupTime().isAfter(LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")))) {
+            throw new CustomException(ErrorCode.INVALID_TRIP_STATUS, "Chưa đến giờ đón, không thể hoàn thành chuyến.");
+        }
 
         trip.setStatus(newStatus);
         Trip updatedTrip = tripRepository.save(trip);

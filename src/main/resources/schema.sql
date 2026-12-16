@@ -3,6 +3,14 @@ INSERT INTO drivers (full_name, phone, experience_years, vehicle_model, seat_cou
 SELECT 'Trung Anh', '0362882882', 8, 'VinFast VF e34 (Limo Green Edition)', 5, '35H - 182.29', TRUE, '🔴 Đỏ Crimson (Đỏ đô ánh kim)', 'Kinh nghiệm 8+ năm • Lái xe cẩn thận, chu đáo', 'APPROVED'
 WHERE NOT EXISTS (SELECT 1 FROM drivers WHERE phone = '0362882882');
 
+INSERT INTO accounts (username, role, enabled, driver_id)
+SELECT driver.phone, 'ROLE_DRIVER', TRUE, driver.id
+FROM drivers driver
+WHERE driver.phone = '0362882882' AND driver.legacy_admin = FALSE
+  AND NOT EXISTS (
+      SELECT 1 FROM accounts account WHERE account.driver_id = driver.id OR account.username = driver.phone
+  );
+
 -- Thêm gói cước chuyến cố định mẫu theo ảnh nếu chưa tồn tại
 INSERT INTO promotion_trips (
     badge_text, title, slug, description, dropoff_address, travel_time, price, price_unit, extra_km_price, extra_km_note, 

@@ -7,9 +7,14 @@ import java.util.List;
 
 public record DriverReviewsResponse(
         Long driverId,
+        DriverProfile driver,
         @JsonInclude(JsonInclude.Include.ALWAYS) BigDecimal averageRating,
         long totalReviews,
         int page,
         int size,
-        List<ReviewResponse> reviews
-) {}
+        List<FeaturedReviewResponse> reviews,
+        @JsonInclude(JsonInclude.Include.ALWAYS) FeaturedReviewResponse featuredReview
+) {
+    public record DriverProfile(Long id, String fullName, String avatarUrl, String bio,
+                                Integer experienceYears, String vehicleModel) {}
+}

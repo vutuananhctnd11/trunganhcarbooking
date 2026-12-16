@@ -4,6 +4,7 @@ import com.example.trunganhcar.entity.Discount;
 import com.example.trunganhcar.entity.MessengerRewardWallet;
 import com.example.trunganhcar.repository.DiscountRepository;
 import com.example.trunganhcar.repository.MessengerRewardWalletRepository;
+import com.example.trunganhcar.util.PhoneNumberUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -28,34 +29,34 @@ public class MessengerRewardService {
     private final DiscountRepository discounts;
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public long awardReview(String psid, BigDecimal netFare) {
+    public long awardReview(String phone, BigDecimal netFare) {
         // estimatedPrice đã là cước sau giảm giá. Làm tròn xuống đến đồng.
         if (netFare == null || netFare.signum() <= 0) {
             return 0;
         }
         long reward = netFare.multiply(REWARD_RATE).setScale(0, RoundingMode.DOWN).longValueExact();
         if (reward > 0) {
-            wallets.credit(psid, reward);
+            wallets.credit(PhoneNumberUtils.normalize(phone), reward);
         }
         return reward;
     }
 
     @Transactional(readOnly = true)
-    public long balance(String psid) {
-        return wallets.findById(psid).map(MessengerRewardWallet::getBalance).orElse(0L);
+    public long balance(String phone) {
+        return wallets.findById(phone).map(MessengerRewardWallet::getBalance).orElse(0L);
     }
 
     public record Redemption(String code, long amount, long balance) {}
 
     @Transactional
-    public Redemption redeem(String psid, String messageId, long amount) {
+    public Redemption redeem(String psid, String phone, String messageId, long amount) {
         if (amount <= 0 || amount > MAX_VOUCHER_AMOUNT || messageId == null || messageId.isBlank()) {
             throw new IllegalArgumentException("Invalid Messenger reward redemption");
         }
 
         // Khóa ví đến lúc commit để hai yêu cầu đồng thời không thể cùng tiêu một số dư.
-        wallets.credit(psid, 0);
-        var wallet = wallets.findForUpdate(psid).orElseThrow();
+        wallets.credit(phone, 0);
+        var wallet = wallets.findForUpdate(phone).orElseThrow();
         String key = messageKey(psid, messageId);
         var existing = discounts.findByLoyaltyMessageKey(key);
         if (existing.isPresent()) {
@@ -74,6 +75,7 @@ public class MessengerRewardService {
                 .discountValue(BigDecimal.valueOf(amount))
                 .usageLimit(1)
                 .loyaltyOwnerPsid(psid)
+                .loyaltyOwnerPhone(phone)
                 .loyaltyMessageKey(key)
                 .build());
         wallet.setBalance(wallet.getBalance() - amount);

@@ -92,7 +92,8 @@ public class DriverController {
         return ResponseEntity.ok(ApiResponse.success("Cập nhật thông tin tài xế thành công", response));
     }
 
-    @Operation(summary = "Lấy lịch tài xế theo ngày", description = "Khách hàng xem khung giờ trống. Tài xế xem chi tiết lịch của mình và Admin xem chi tiết của mọi tài xế.")
+    @Operation(summary = "Lấy lịch và các chuyến bận của tài xế theo ngày",
+            description = "available_slots và busy_trips theo ngày yêu cầu. Khách xem thời gian và tuyến rút gọn. Admin và chính tài xế có thể xem thêm ID chuyến.")
     @GetMapping("/{id}/schedule")
     @PreAuthorize("isAnonymous() or hasRole('ADMIN') or (hasRole('DRIVER') and principal == #id)")
     public ResponseEntity<ApiResponse<DriverScheduleResponse>> getDriverSchedule(

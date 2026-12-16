@@ -135,11 +135,13 @@ public class DiscountService {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public DiscountValidateResponse consumeForBooking(String code, BigDecimal tripPrice, String customerPsid) {
+    public DiscountValidateResponse consumeForBooking(String code, BigDecimal tripPrice, String customerPhone, String customerPsid) {
         Discount discount = discountRepository.findOneByCodeIgnoreCase(code)
                 .orElseThrow(() -> new CustomException(ErrorCode.DISCOUNT_NOT_FOUND));
-        if (discount.getLoyaltyOwnerPsid() != null && !discount.getLoyaltyOwnerPsid().equals(customerPsid)) {
-            throw new CustomException(ErrorCode.DISCOUNT_NOT_FOUND, "Mã thưởng chỉ áp dụng cho số điện thoại đã liên kết với Messenger nhận mã.");
+        if (discount.getLoyaltyOwnerPhone() != null
+                ? !discount.getLoyaltyOwnerPhone().equals(com.example.trunganhcar.util.PhoneNumberUtils.normalize(customerPhone))
+                : discount.getLoyaltyOwnerPsid() != null && !discount.getLoyaltyOwnerPsid().equals(customerPsid)) {
+            throw new CustomException(ErrorCode.DISCOUNT_NOT_FOUND, "Mã thưởng chỉ áp dụng cho số điện thoại đủ điều kiện nhận mã.");
         }
         // Giữ khóa đến lúc đặt chuyến commit để hai đơn không thể dùng lượt cuối cùng.
         DiscountValidateResponse result = calculateDiscount(discount, tripPrice);

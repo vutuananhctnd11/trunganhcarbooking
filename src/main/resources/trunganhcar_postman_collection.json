@@ -561,7 +561,7 @@
       "description": "Các API Lịch trình cá nhân của tài xế đang đăng nhập (Yêu cầu JWT Bearer Token trong header)",
       "item": [
         {
-          "name": "6.1 Xem số chuyến mỗi ngày trong 30 ngày tới",
+          "name": "6.1 Xem số chuyến mỗi ngày trong 15 ngày",
           "request": {
             "method": "GET",
             "header": [
@@ -572,11 +572,11 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/driver/my-schedule/next-30-days",
+              "raw": "{{baseUrl}}/api/v1/driver/my-schedule/next-15-days",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "driver", "my-schedule", "next-30-days"]
+              "path": ["api", "v1", "driver", "my-schedule", "next-15-days"]
             },
-            "description": "Trả về danh sách 30 ngày kể từ hôm nay, kèm thứ trong tuần, số chuyến xe đã nhận trong từng ngày và đánh dấu ngày hôm nay."
+            "description": "Trả về danh sách 15 ngày kể từ hôm nay, kèm thứ trong tuần, số chuyến xe đã nhận trong từng ngày và đánh dấu ngày hôm nay."
           }
         },
         {
@@ -1286,7 +1286,7 @@
                 }
               ]
             },
-            "description": "Trả về data.averageRating, data.totalReviews và data.reviews theo thứ tự mới nhất trước. averageRating bằng null khi tài xế chưa có đánh giá. Khách chỉ xem điểm và ngày đánh giá của tài xế đang nhận đặt xe. Gửi Bearer token của admin hoặc của chính tài xế để xem thêm comment.\n\n```bash\ncurl --request GET 'http://localhost:8080/api/v1/drivers/1/reviews?page=0&size=10'\n\ncurl --request GET 'http://localhost:8080/api/v1/drivers/1/reviews?page=0&size=10' --header \"Authorization: Bearer $TOKEN\"\n```"
+            "description": "Một request trả hồ sơ và avatar trong data.driver, một đánh giá nổi bật trong data.featuredReview và danh sách mới nhất trước trong data.reviews. averageRating bằng 5 khi tài xế chưa có đánh giá. Mỗi mục có thông tin tài xế, số sao, góp ý nếu có, số điện thoại khách đã che và ngày đánh giá. Admin hoặc chính tài xế có thể xem khi tài xế ngừng nhận đặt xe.\n\n```bash\ncurl --request GET 'http://localhost:8080/api/v1/drivers/1/reviews?page=0&size=10'\n\ncurl --request GET 'http://localhost:8080/api/v1/drivers/1/reviews?page=0&size=10' --header \"Authorization: Bearer $TOKEN\"\n```"
           },
           "response": [
             {
@@ -1305,7 +1305,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": {\n    \"driverId\": 1,\n    \"averageRating\": 4.5,\n    \"totalReviews\": 2,\n    \"page\": 0,\n    \"size\": 10,\n    \"reviews\": [\n      {\n        \"rating\": 5,\n        \"reviewedAt\": \"2026-12-14T16:20:00\"\n      },\n      {\n        \"rating\": 4,\n        \"reviewedAt\": \"2026-12-13T14:15:00\"\n      }\n    ]\n  },\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": {\n    \"driverId\": 1,\n    \"driver\": {\n      \"id\": 1,\n      \"fullName\": \"Trung Anh\",\n      \"avatarUrl\": \"https://example.com/drivers/1.jpg\"\n    },\n    \"featuredReview\": {\n      \"driverId\": 1,\n      \"driverName\": \"Trung Anh\",\n      \"rating\": 5,\n      \"comment\": \"Tài xế đến đúng giờ, xe sạch.\",\n      \"customerPhone\": \"09*******8\",\n      \"reviewedAt\": \"2026-12-14T16:20:00\"\n    },\n    \"averageRating\": 4.5,\n    \"totalReviews\": 2,\n    \"page\": 0,\n    \"size\": 10,\n    \"reviews\": [\n      {\n        \"driverId\": 1,\n        \"driverName\": \"Trung Anh\",\n        \"rating\": 5,\n        \"comment\": \"Tài xế đến đúng giờ, xe sạch.\",\n        \"customerPhone\": \"09*******8\",\n        \"reviewedAt\": \"2026-12-14T16:20:00\"\n      },\n      {\n        \"driverId\": 1,\n        \"driverName\": \"Trung Anh\",\n        \"rating\": 4,\n        \"customerPhone\": \"03*******5\",\n        \"reviewedAt\": \"2026-12-13T14:15:00\"\n      }\n    ]\n  },\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
             },
             {
               "name": "200 — Admin hoặc tài xế được đánh giá",
@@ -1329,7 +1329,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": {\n    \"driverId\": 1,\n    \"averageRating\": 4.5,\n    \"totalReviews\": 2,\n    \"page\": 0,\n    \"size\": 10,\n    \"reviews\": [\n      {\n        \"rating\": 5,\n        \"comment\": \"Tài xế đến đúng giờ, xe sạch.\",\n        \"reviewedAt\": \"2026-12-14T16:20:00\"\n      },\n      {\n        \"rating\": 4,\n        \"reviewedAt\": \"2026-12-13T14:15:00\"\n      }\n    ]\n  },\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": {\n    \"driverId\": 1,\n    \"driver\": {\n      \"id\": 1,\n      \"fullName\": \"Trung Anh\",\n      \"avatarUrl\": \"https://example.com/drivers/1.jpg\"\n    },\n    \"featuredReview\": {\n      \"driverId\": 1,\n      \"driverName\": \"Trung Anh\",\n      \"rating\": 5,\n      \"comment\": \"Tài xế đến đúng giờ, xe sạch.\",\n      \"customerPhone\": \"09*******8\",\n      \"reviewedAt\": \"2026-12-14T16:20:00\"\n    },\n    \"averageRating\": 4.5,\n    \"totalReviews\": 2,\n    \"page\": 0,\n    \"size\": 10,\n    \"reviews\": [\n      {\n        \"driverId\": 1,\n        \"driverName\": \"Trung Anh\",\n        \"rating\": 5,\n        \"comment\": \"Tài xế đến đúng giờ, xe sạch.\",\n        \"customerPhone\": \"09*******8\",\n        \"reviewedAt\": \"2026-12-14T16:20:00\"\n      },\n      {\n        \"driverId\": 1,\n        \"driverName\": \"Trung Anh\",\n        \"rating\": 4,\n        \"customerPhone\": \"03*******5\",\n        \"reviewedAt\": \"2026-12-13T14:15:00\"\n      }\n    ]\n  },\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
             },
             {
               "name": "200 — Tài xế chưa có đánh giá",
@@ -1347,7 +1347,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": {\n    \"driverId\": 2,\n    \"averageRating\": null,\n    \"totalReviews\": 0,\n    \"page\": 0,\n    \"size\": 10,\n    \"reviews\": []\n  },\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": {\n    \"driverId\": 2,\n    \"driver\": {\n      \"id\": 2,\n      \"fullName\": \"Trung Anh\",\n      \"avatarUrl\": null\n    },\n    \"featuredReview\": null,\n    \"averageRating\": 5.0,\n    \"totalReviews\": 0,\n    \"page\": 0,\n    \"size\": 10,\n    \"reviews\": []\n  },\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
             },
             {
               "name": "400 — Kích thước trang không hợp lệ",
@@ -1417,7 +1417,7 @@
                 }
               ]
             },
-            "description": "Lấy đánh giá 4–5 sao của các chuyến đã hoàn thành, ưu tiên nhiều sao rồi đến đánh giá mới. data là mảng có thể rỗng. Dùng driverId để lọc theo tài xế. Khi lọc theo tài xế, gửi Bearer token của admin hoặc chính tài xế để xem góp ý nếu có.\n\n```bash\ncurl 'http://localhost:8080/api/v1/reviews/featured?limit=5'\ncurl 'http://localhost:8080/api/v1/reviews/featured?driverId=1&limit=3'\n```"
+            "description": "Lấy đánh giá 4–5 sao của các chuyến đã hoàn thành, ưu tiên nhiều sao rồi đến đánh giá mới. data là mảng có thể rỗng. Dùng driverId để lọc theo tài xế. Mỗi mục có góp ý nếu có và số điện thoại khách đã che. Admin hoặc chính tài xế có thể lọc đánh giá của tài xế ngừng nhận đặt xe.\n\n```bash\ncurl 'http://localhost:8080/api/v1/reviews/featured?limit=5'\ncurl 'http://localhost:8080/api/v1/reviews/featured?driverId=1&limit=3'\n```"
           },
           "response": [
             {
@@ -1436,7 +1436,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": [\n    {\n      \"driverId\": 1,\n      \"driverName\": \"Trung Anh\",\n      \"rating\": 5,\n      \"reviewedAt\": \"2026-12-14T16:20:00\"\n    }\n  ],\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": [\n    {\n      \"driverId\": 1,\n      \"driverName\": \"Trung Anh\",\n      \"rating\": 5,\n      \"comment\": \"Tài xế đến đúng giờ, xe sạch.\",\n      \"customerPhone\": \"09*******8\",\n      \"reviewedAt\": \"2026-12-14T16:20:00\"\n    }\n  ],\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
             },
             {
               "name": "200 — Đánh giá nổi bật theo tài xế",
@@ -1454,7 +1454,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": [\n    {\n      \"driverId\": 1,\n      \"driverName\": \"Trung Anh\",\n      \"rating\": 5,\n      \"reviewedAt\": \"2026-12-14T16:20:00\"\n    }\n  ],\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
+              "body": "{\n  \"status\": 200,\n  \"success\": true,\n  \"message\": \"Thành công\",\n  \"data\": [\n    {\n      \"driverId\": 1,\n      \"driverName\": \"Trung Anh\",\n      \"rating\": 5,\n      \"comment\": \"Tài xế đến đúng giờ, xe sạch.\",\n      \"customerPhone\": \"09*******8\",\n      \"reviewedAt\": \"2026-12-14T16:20:00\"\n    }\n  ],\n  \"timestamp\": \"2026-12-15T10:00:00\"\n}"
             },
             {
               "name": "200 — Chưa có đánh giá nổi bật",

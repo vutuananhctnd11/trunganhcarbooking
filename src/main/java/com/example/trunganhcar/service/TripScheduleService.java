@@ -1,7 +1,6 @@
 package com.example.trunganhcar.service;
 
 import com.example.trunganhcar.entity.Trip;
-import com.example.trunganhcar.enums.TripStatus;
 import com.example.trunganhcar.repository.TripRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,12 +60,10 @@ public class TripScheduleService {
             if (!finishedNotifiedTripCodes.contains(trip.getCode())) {
                 log.info("Phát hiện chuyến đi đã hết thời gian dự kiến: mã={}, busyUntil={}", trip.getCode(), trip.getBusyUntil());
                 try {
-                    Trip completedTrip = trip;
-                    if (trip.getStatus() != TripStatus.COMPLETED) {
-                        completedTrip = tripService.updateTripStatus(trip.getCode(), TripStatus.COMPLETED, "Cuốc xe đã kết thúc theo lịch trình");
-                    }
-                    telegramBotService.sendTripFinishedReminder(completedTrip);
-                    finishedNotifiedTripCodes.add(trip.getCode());
+                    tripService.completeTripIfDue(trip.getCode(), now).ifPresent(completedTrip -> {
+                        telegramBotService.sendTripFinishedReminder(completedTrip);
+                        finishedNotifiedTripCodes.add(trip.getCode());
+                    });
                 } catch (Exception e) {
                     log.error("Lỗi khi tự động hoàn thành chuyến đi {}: {}", trip.getCode(), e.getMessage());
                 }
