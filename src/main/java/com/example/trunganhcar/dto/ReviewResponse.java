@@ -1,0 +1,12 @@
+package com.example.trunganhcar.dto;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import java.time.LocalDateTime;
+
+public record ReviewResponse(
+        Integer rating,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String comment,
+        @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime reviewedAt
+) {}

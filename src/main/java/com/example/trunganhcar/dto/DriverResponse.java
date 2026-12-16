@@ -1,6 +1,7 @@
 package com.example.trunganhcar.dto;
 
 import com.example.trunganhcar.entity.Driver;
+import com.example.trunganhcar.enums.Role;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -59,7 +60,7 @@ public class DriverResponse {
                 .rejectionReason(driver.getRejectionReason())
                 .approvedAt(driver.getApprovedAt())
                 .isActive(driver.getIsActive())
-                .role(driver.getRole() != null ? driver.getRole().name() : "ROLE_DRIVER")
+                .role(Role.ROLE_DRIVER.name())
                 .createdAt(driver.getCreatedAt())
                 .updatedAt(driver.getUpdatedAt())
                 .build();

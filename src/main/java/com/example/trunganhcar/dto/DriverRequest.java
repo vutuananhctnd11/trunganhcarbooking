@@ -1,10 +1,12 @@
 package com.example.trunganhcar.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 @Data
 @Builder
@@ -17,6 +19,10 @@ public class DriverRequest {
 
     @Schema(description = "Số điện thoại tài xế", example = "0912345678")
     private String phone;
+
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @ToString.Exclude
+    private String password;
 
     @Schema(description = "Số năm kinh nghiệm lái xe", example = "5")
     private Integer experienceYears;

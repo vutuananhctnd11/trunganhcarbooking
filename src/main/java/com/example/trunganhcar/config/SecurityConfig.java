@@ -74,6 +74,8 @@ public class SecurityConfig {
 
                         // 3. Công khai: API Khách hàng xem lịch trình tài xế theo ngày (phục vụ chọn xe khi đặt)
                         .requestMatchers(HttpMethod.GET, "/api/v1/drivers/*/schedule").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers/*/reviews").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/reviews/featured").permitAll()
 
                         // 4. Công khai: Banner trang chủ, gói cước ưu đãi và kiểm tra voucher
                         .requestMatchers(HttpMethod.GET, "/api/v1/banners").permitAll()

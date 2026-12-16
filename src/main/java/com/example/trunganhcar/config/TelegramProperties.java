@@ -16,9 +16,11 @@ public class TelegramProperties {
     private String botToken = "";
 
     /**
-     * Chat ID của tài xế hoặc nhóm chat nhận đơn
+     * Chat ID nhận các chuyến chưa chọn tài xế
      */
     private String driverChatId = "";
+
+    private String webhookSecret = "";
 
     /**
      * Telegram Bot API base URL

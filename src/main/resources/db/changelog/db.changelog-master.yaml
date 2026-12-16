@@ -31,3 +31,6 @@ databaseChangeLog:
         - sqlFile:
             path: db/manual/003_add_messenger_rewards.sql
             splitStatements: true
+  - include:
+      file: 004-split-accounts.sql
+      relativeToChangelogFile: true
