@@ -46,3 +46,15 @@ databaseChangeLog:
   - include:
       file: 008-auth-sessions.sql
       relativeToChangelogFile: true
+  - changeSet:
+      id: 009-seed-default-admin
+      author: trunganhcar
+      dbms: mysql,mariadb
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: "1"
+            sql: SELECT IF(EXISTS (SELECT 1 FROM accounts), 0, 1)
+      changes:
+        - sqlFile:
+            path: db/manual/006_seed_default_admin.sql
