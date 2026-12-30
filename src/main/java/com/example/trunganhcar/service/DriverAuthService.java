@@ -11,7 +11,6 @@ import com.example.trunganhcar.exception.CustomException;
 import com.example.trunganhcar.exception.ErrorCode;
 import com.example.trunganhcar.repository.AccountRepository;
 import com.example.trunganhcar.repository.DriverRepository;
-import com.example.trunganhcar.util.JwtTokenProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,7 +29,7 @@ public class DriverAuthService {
     private final DriverRepository driverRepository;
     private final AccountRepository accountRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtTokenProvider jwtTokenProvider;
+    private final AuthSessionService authSessionService;
 
     private static final String DEMO_PHONE = "0362882882";
     private static final String DEFAULT_ADMIN_USERNAME = "0999999999";
@@ -106,7 +105,7 @@ public class DriverAuthService {
     /**
      * Đăng nhập tài xế bằng Số điện thoại và Mật khẩu (Kiểm tra trạng thái duyệt và khóa tài khoản)
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public DriverAuthResponse login(DriverLoginRequest request) {
         String inputPhone = request.getPhone() == null ? "" : request.getPhone().trim();
         Account account = findDriverAccount(inputPhone)
@@ -134,7 +133,7 @@ public class DriverAuthService {
             throw new CustomException(ErrorCode.DRIVER_INACTIVE, "Tài khoản tài xế hiện đang bị khóa hoặc ngưng hoạt động!");
         }
 
-        return authenticatedResponse(account, DriverResponse.fromEntity(driver));
+        return authSessionService.start(account, DriverResponse.fromEntity(driver));
     }
 
     private Optional<Account> findDriverAccount(String inputPhone) {
@@ -193,14 +192,7 @@ public class DriverAuthService {
         if ("admin123".equals(password) || !matchesPassword(password, account)) {
             throw new CustomException(ErrorCode.INVALID_CREDENTIALS);
         }
-        DriverResponse admin = DriverResponse.builder()
-                .id(account.getId())
-                .fullName(account.getDisplayName())
-                .phone(account.getUsername())
-                .isActive(true)
-                .role(Role.ROLE_ADMIN.name())
-                .build();
-        return authenticatedResponse(account, admin);
+        return authSessionService.start(account, DriverResponse.fromAdminAccount(account));
     }
 
     /**
@@ -214,7 +206,7 @@ public class DriverAuthService {
         Account account = accountRepository.findByUsername(DEMO_PHONE)
                 .filter(a -> a.getRole() == Role.ROLE_DRIVER && a.canAuthenticate())
                 .orElseThrow(() -> new CustomException(ErrorCode.INVALID_CREDENTIALS));
-        return authenticatedResponse(account, DriverResponse.fromEntity(account.getDriver()));
+        return authSessionService.start(account, DriverResponse.fromEntity(account.getDriver()));
     }
 
     private boolean matchesPassword(String password, Account account) {
@@ -222,12 +214,4 @@ public class DriverAuthService {
                 && passwordEncoder.matches(password, account.getPasswordHash());
     }
 
-    private DriverAuthResponse authenticatedResponse(Account account, DriverResponse profile) {
-        String token = jwtTokenProvider.generateToken(account.getId(), profile.getPhone(), profile.getFullName(), account.getRole().name());
-        return DriverAuthResponse.builder()
-                .token(token)
-                .tokenType("Bearer")
-                .driver(profile)
-                .build();
-    }
 }

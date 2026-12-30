@@ -7,6 +7,7 @@ import com.example.trunganhcar.service.DriverAuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -26,7 +27,7 @@ public class AdminAuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<DriverAuthResponse>> loginAdmin(@RequestBody DriverLoginRequest request) {
         DriverAuthResponse response = driverAuthService.loginAdmin(request);
-        return ResponseEntity.ok(ApiResponse.success("Đăng nhập Admin thành công", response));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success("Đăng nhập Admin thành công", response));
     }
 }
 

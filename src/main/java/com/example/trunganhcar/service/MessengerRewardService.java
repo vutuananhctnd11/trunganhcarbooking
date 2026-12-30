@@ -1,12 +1,12 @@
 package com.example.trunganhcar.service;
 
-import com.example.trunganhcar.entity.Discount;
 import com.example.trunganhcar.entity.MessengerRewardWallet;
 import com.example.trunganhcar.repository.DiscountRepository;
 import com.example.trunganhcar.repository.MessengerRewardWalletRepository;
 import com.example.trunganhcar.util.PhoneNumberUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,15 +15,17 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.Locale;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class MessengerRewardService {
     static final long MAX_VOUCHER_AMOUNT = 9_999_999_999L;
     private static final BigDecimal REWARD_RATE = new BigDecimal("0.02");
+    private static final SecureRandom VOUCHER_RANDOM = new SecureRandom();
+    private static final int MAX_CODE_ATTEMPTS = 32;
 
     private final MessengerRewardWalletRepository wallets;
     private final DiscountRepository discounts;
@@ -48,15 +50,16 @@ public class MessengerRewardService {
 
     public record Redemption(String code, long amount, long balance) {}
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Redemption redeem(String psid, String phone, String messageId, long amount) {
         if (amount <= 0 || amount > MAX_VOUCHER_AMOUNT || messageId == null || messageId.isBlank()) {
             throw new IllegalArgumentException("Invalid Messenger reward redemption");
         }
 
+        String ownerPhone = PhoneNumberUtils.normalize(phone);
         // Khóa ví đến lúc commit để hai yêu cầu đồng thời không thể cùng tiêu một số dư.
-        wallets.credit(phone, 0);
-        var wallet = wallets.findForUpdate(phone).orElseThrow();
+        wallets.credit(ownerPhone, 0);
+        var wallet = wallets.findForUpdate(ownerPhone).orElseThrow();
         String key = messageKey(psid, messageId);
         var existing = discounts.findByLoyaltyMessageKey(key);
         if (existing.isPresent()) {
@@ -68,19 +71,23 @@ public class MessengerRewardService {
             return new Redemption(null, amount, wallet.getBalance());
         }
 
-        String code = "TA-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
-        discounts.save(Discount.builder()
-                .code(code)
-                .title("Voucher đổi tiền thưởng Trung Anh Car")
-                .discountValue(BigDecimal.valueOf(amount))
-                .usageLimit(1)
-                .loyaltyOwnerPsid(psid)
-                .loyaltyOwnerPhone(phone)
-                .loyaltyMessageKey(key)
-                .build());
-        wallet.setBalance(wallet.getBalance() - amount);
-        // Voucher và số dư cùng commit hoặc cùng rollback.
-        return new Redemption(code, amount, wallet.getBalance());
+        for (int attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
+            String code = String.format(Locale.ROOT, "TRUNGANHCAR%06d", VOUCHER_RANDOM.nextInt(1_000_000));
+            discounts.insertRewardVoucherIfAvailable(code, BigDecimal.valueOf(amount), psid, ownerPhone, key);
+            var issued = discounts.findByLoyaltyMessageKey(key);
+            if (issued.isEmpty()) {
+                // Mã đã được dùng bởi một voucher khác, thử mã mới trong cùng giao dịch.
+                continue;
+            }
+
+            var voucher = issued.get();
+            if (!ownerPhone.equals(voucher.getLoyaltyOwnerPhone())) {
+                throw new IllegalStateException("Reward redemption is already associated with another phone");
+            }
+            wallet.setBalance(wallet.getBalance() - amount);
+            return new Redemption(voucher.getCode(), amount, wallet.getBalance());
+        }
+        throw new IllegalStateException("Could not allocate a unique reward voucher code");
     }
 
     private String messageKey(String psid, String messageId) {

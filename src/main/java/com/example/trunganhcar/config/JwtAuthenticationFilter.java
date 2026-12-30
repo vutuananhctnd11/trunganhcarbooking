@@ -3,6 +3,7 @@ package com.example.trunganhcar.config;
 import com.example.trunganhcar.util.JwtTokenProvider;
 import com.example.trunganhcar.entity.Account;
 import com.example.trunganhcar.repository.AccountRepository;
+import com.example.trunganhcar.repository.AuthSessionRepository;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -19,6 +20,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Collections;
 
 @Component
@@ -28,6 +30,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final AccountRepository accountRepository;
+    private final AuthSessionRepository authSessions;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -36,9 +39,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String jwt = getJwtFromRequest(request);
 
             if (StringUtils.hasText(jwt)) {
-                accountRepository.findById(jwtTokenProvider.getAccountIdFromToken(jwt))
-                        .filter(Account::canAuthenticate)
-                        .ifPresent(account -> authenticate(account, request));
+                var token = jwtTokenProvider.parseAccessToken(jwt);
+                if (authSessions.existsByIdAndAccountIdAndExpiresAtAfter(token.sessionId(), token.accountId(), Instant.now())) {
+                    accountRepository.findById(token.accountId())
+                            .filter(Account::canAuthenticate)
+                            .ifPresent(account -> authenticate(account, request));
+                }
             }
         } catch (JwtException | IllegalArgumentException ex) {
             log.debug("Token xác thực không hợp lệ");

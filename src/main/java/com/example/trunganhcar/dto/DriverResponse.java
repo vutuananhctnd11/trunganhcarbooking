@@ -1,5 +1,6 @@
 package com.example.trunganhcar.dto;
 
+import com.example.trunganhcar.entity.Account;
 import com.example.trunganhcar.entity.Driver;
 import com.example.trunganhcar.enums.Role;
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -46,6 +47,16 @@ public class DriverResponse {
 
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime updatedAt;
+
+    public static DriverResponse fromAdminAccount(Account account) {
+        return DriverResponse.builder()
+                .id(account.getId())
+                .fullName(account.getDisplayName())
+                .phone(account.getUsername())
+                .isActive(account.isEnabled())
+                .role(account.getRole().name())
+                .build();
+    }
 
     public static DriverResponse fromEntity(Driver driver) {
         if (driver == null) return null;

@@ -72,7 +72,8 @@ public class DiscountController {
                description = "Frontend gọi API này khi khách hàng nhập mã giảm giá để kiểm tra tính hợp lệ và lấy số tiền được giảm")
     @PostMapping("/validate")
     public ResponseEntity<ApiResponse<DiscountValidateResponse>> validateDiscount(@RequestBody DiscountValidateRequest request) {
-        DiscountValidateResponse response = discountService.validateAndCalculateDiscount(request.getCode(), request.getTripPrice());
+        DiscountValidateResponse response = discountService.validateAndCalculateDiscount(
+                request.getCode(), request.getTripPrice(), request.getCustomerPhone());
         return ResponseEntity.ok(ApiResponse.success("Mã giảm giá hợp lệ", response));
     }
 

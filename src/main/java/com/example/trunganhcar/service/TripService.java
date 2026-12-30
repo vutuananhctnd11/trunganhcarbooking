@@ -169,7 +169,7 @@ public class TripService {
                 .map(CustomerMessengerProfile::getMessengerPsid).orElse(null);
         if (request.getDiscountCode() != null && !request.getDiscountCode().isBlank()) {
             discountCode = request.getDiscountCode().trim().toUpperCase();
-            DiscountValidateResponse discountRes = discountService.consumeForBooking(discountCode, calculatedBasePrice, customerPhone, customerPsid);
+            DiscountValidateResponse discountRes = discountService.consumeForBooking(discountCode, calculatedBasePrice, customerPhone);
             discountAmount = discountRes.getDiscountAmount();
             calculatedBasePrice = discountRes.getFinalPrice();
         }

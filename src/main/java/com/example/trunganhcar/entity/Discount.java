@@ -57,7 +57,7 @@ public class Discount {
     @Column(name = "loyalty_owner_psid", length = 64, updatable = false)
     private String loyaltyOwnerPsid;
 
-    @Column(name = "loyalty_owner_phone", length = 20)
+    @Column(name = "loyalty_owner_phone", length = 20, updatable = false)
     private String loyaltyOwnerPhone;
 
     @Column(name = "loyalty_message_key", length = 64, updatable = false)
@@ -80,4 +80,8 @@ public class Discount {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    public boolean isRewardVoucher() {
+        return loyaltyOwnerPhone != null || loyaltyOwnerPsid != null || loyaltyMessageKey != null;
+    }
 }

@@ -15,6 +15,11 @@
       "key": "driverToken",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "driverRefreshToken",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -276,7 +281,7 @@
                   "    var json = pm.response.json();",
                   "    if (json.data && json.data.token) {",
                   "        pm.collectionVariables.set(\"driverToken\", json.data.token);",
-                  "        console.log(\"Đã lưu driverToken: \" + json.data.token);",
+                  "        pm.collectionVariables.set(\"driverRefreshToken\", json.data.refreshToken);",
                   "    }",
                   "}"
                 ],
@@ -315,7 +320,7 @@
                   "    var json = pm.response.json();",
                   "    if (json.data && json.data.token) {",
                   "        pm.collectionVariables.set(\"driverToken\", json.data.token);",
-                  "        console.log(\"Đã lưu driverToken demo: \" + json.data.token);",
+                  "        pm.collectionVariables.set(\"driverRefreshToken\", json.data.refreshToken);",
                   "    }",
                   "}"
                 ],
@@ -332,6 +337,66 @@
               "path": ["api", "v1", "auth", "driver", "demo"]
             },
             "description": "Đăng nhập tức thì với tài xế mẫu Trung Anh (Chủ xe - SĐT: 0362.882.882), tiện lợi để test nhanh các chức năng lịch trình."
+          }
+        },
+        {
+          "name": "4.4 Làm mới phiên tài xế",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Refresh trả 200 và xoay refresh token', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(data.refreshToken).to.be.a('string').and.not.empty;",
+                  "    pm.expect(data.refreshToken).not.to.equal(pm.collectionVariables.get('driverRefreshToken'));",
+                  "    pm.collectionVariables.set('driverToken', data.token);",
+                  "    pm.collectionVariables.set('driverRefreshToken', data.refreshToken);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"refreshToken\": \"{{driverRefreshToken}}\"}"},
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/refresh",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "refresh"]
+            }
+          }
+        },
+        {
+          "name": "4.5 Đăng xuất tài xế",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Logout trả 204', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "    pm.collectionVariables.unset('driverToken');",
+                  "    pm.collectionVariables.unset('driverRefreshToken');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"refreshToken\": \"{{driverRefreshToken}}\"}"},
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "logout"]
+            }
           }
         }
       ]
@@ -828,14 +893,14 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"TRUNGANH50K\",\n  \"tripPrice\": 250000\n}"
+              "raw": "{\n  \"code\": \"TRUNGANH50K\",\n  \"tripPrice\": 250000,\n  \"customerPhone\": \"0912345678\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/discounts/validate",
               "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "discounts", "validate"]
             },
-            "description": "Frontend gọi API này khi khách hàng nhập mã giảm giá để kiểm tra tính hợp lệ và lấy số tiền được giảm cùng giá cuối cùng."
+            "description": "Kiểm tra mã và tính giá sau giảm. Với voucher đổi điểm, customerPhone phải trùng số điện thoại đã đổi điểm. Voucher công khai có thể bỏ qua customerPhone."
           }
         },
         {

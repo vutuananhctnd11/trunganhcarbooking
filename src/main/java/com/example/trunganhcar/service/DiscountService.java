@@ -7,6 +7,7 @@ import com.example.trunganhcar.entity.Discount;
 import com.example.trunganhcar.exception.CustomException;
 import com.example.trunganhcar.exception.ErrorCode;
 import com.example.trunganhcar.repository.DiscountRepository;
+import com.example.trunganhcar.util.PhoneNumberUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -73,7 +74,7 @@ public class DiscountService {
     @Transactional(readOnly = true)
     public List<DiscountResponse> getActiveDiscounts() {
         LocalDateTime now = LocalDateTime.now();
-        List<Discount> activeDiscounts = discountRepository.findByIsActiveTrueAndLoyaltyOwnerPsidIsNull();
+        List<Discount> activeDiscounts = discountRepository.findActivePublicDiscounts();
         return activeDiscounts.stream()
                 .filter(d -> (d.getStartAt() == null || !now.isBefore(d.getStartAt())))
                 .filter(d -> (d.getEndAt() == null || !now.isAfter(d.getEndAt())))
@@ -118,7 +119,7 @@ public class DiscountService {
      * Kiểm tra tính hợp lệ và tính số tiền giảm giá khi khách áp dụng mã
      */
     @Transactional(readOnly = true)
-    public DiscountValidateResponse validateAndCalculateDiscount(String code, BigDecimal tripPrice) {
+    public DiscountValidateResponse validateAndCalculateDiscount(String code, BigDecimal tripPrice, String customerPhone) {
         if (code == null || code.isBlank()) {
             throw new CustomException("Mã giảm giá không được để trống!");
         }
@@ -131,25 +132,27 @@ public class DiscountService {
         Discount discount = discountRepository.findByCodeIgnoreCase(cleanCode)
                 .orElseThrow(() -> new CustomException(ErrorCode.DISCOUNT_NOT_FOUND, "Mã giảm giá '" + cleanCode + "' không tồn tại trong hệ thống!"));
 
-        return calculateDiscount(discount, tripPrice);
+        return calculateDiscount(discount, tripPrice, customerPhone);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public DiscountValidateResponse consumeForBooking(String code, BigDecimal tripPrice, String customerPhone, String customerPsid) {
+    public DiscountValidateResponse consumeForBooking(String code, BigDecimal tripPrice, String customerPhone) {
         Discount discount = discountRepository.findOneByCodeIgnoreCase(code)
                 .orElseThrow(() -> new CustomException(ErrorCode.DISCOUNT_NOT_FOUND));
-        if (discount.getLoyaltyOwnerPhone() != null
-                ? !discount.getLoyaltyOwnerPhone().equals(com.example.trunganhcar.util.PhoneNumberUtils.normalize(customerPhone))
-                : discount.getLoyaltyOwnerPsid() != null && !discount.getLoyaltyOwnerPsid().equals(customerPsid)) {
-            throw new CustomException(ErrorCode.DISCOUNT_NOT_FOUND, "Mã thưởng chỉ áp dụng cho số điện thoại đủ điều kiện nhận mã.");
-        }
         // Giữ khóa đến lúc đặt chuyến commit để hai đơn không thể dùng lượt cuối cùng.
-        DiscountValidateResponse result = calculateDiscount(discount, tripPrice);
+        DiscountValidateResponse result = calculateDiscount(discount, tripPrice, customerPhone);
         discount.setUsedCount(discount.getUsedCount() == null ? 1 : discount.getUsedCount() + 1);
         return result;
     }
 
-    private DiscountValidateResponse calculateDiscount(Discount discount, BigDecimal tripPrice) {
+    private DiscountValidateResponse calculateDiscount(Discount discount, BigDecimal tripPrice, String customerPhone) {
+        if (discount.isRewardVoucher()) {
+            String ownerPhone = discount.getLoyaltyOwnerPhone();
+            if (ownerPhone == null || ownerPhone.isBlank() || customerPhone == null
+                    || !ownerPhone.equals(PhoneNumberUtils.normalize(customerPhone))) {
+                throw new CustomException(ErrorCode.DISCOUNT_NOT_FOUND, "Mã thưởng chỉ áp dụng cho số điện thoại đã đổi điểm.");
+            }
+        }
         if (tripPrice == null || tripPrice.signum() <= 0) {
             throw new CustomException("Giá trị chuyến đi phải lớn hơn 0!");
         }
@@ -275,7 +278,7 @@ public class DiscountService {
     private Discount findEditableDiscount(Long id) {
         Discount discount = discountRepository.findOneById(id)
                 .orElseThrow(() -> new CustomException(ErrorCode.DISCOUNT_NOT_FOUND));
-        if (discount.getLoyaltyOwnerPsid() != null) {
+        if (discount.isRewardVoucher()) {
             // Giữ mã và mệnh giá đã cấp để retry cùng tin nhắn luôn trả cùng voucher.
             throw new CustomException("Voucher đã đổi bằng tiền thưởng không thể sửa hoặc xóa.");
         }

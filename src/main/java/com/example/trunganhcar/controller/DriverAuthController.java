@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -37,7 +38,7 @@ public class DriverAuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<DriverAuthResponse>> login(@RequestBody DriverLoginRequest request) {
         DriverAuthResponse response = driverAuthService.login(request);
-        return ResponseEntity.ok(ApiResponse.success("Đăng nhập thành công", response));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success("Đăng nhập thành công", response));
     }
 
     @Operation(summary = "Đăng nhập nhanh tài xế mẫu (Vào xem ngay)", 
@@ -45,6 +46,6 @@ public class DriverAuthController {
     @PostMapping("/demo")
     public ResponseEntity<ApiResponse<DriverAuthResponse>> loginDemo() {
         DriverAuthResponse response = driverAuthService.loginDemoDriver();
-        return ResponseEntity.ok(ApiResponse.success("Đăng nhập tài xế mẫu thành công", response));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success("Đăng nhập tài xế mẫu thành công", response));
     }
 }

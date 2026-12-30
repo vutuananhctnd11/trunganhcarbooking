@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 @Data
 @Builder
@@ -12,7 +13,11 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class DriverAuthResponse {
 
+    @ToString.Exclude
     private String token;
+
+    @ToString.Exclude
+    private String refreshToken;
 
     @JsonProperty("token_type")
     @Builder.Default

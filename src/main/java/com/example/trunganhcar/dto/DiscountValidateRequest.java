@@ -19,5 +19,8 @@ public class DiscountValidateRequest {
 
     @Schema(description = "Tổng giá trị chuyến xe ban đầu (VND)", example = "250000", requiredMode = Schema.RequiredMode.REQUIRED)
     private BigDecimal tripPrice;
+
+    @Schema(description = "Số điện thoại đặt xe. Bắt buộc khi dùng voucher đổi điểm.", example = "0912345678")
+    private String customerPhone;
 }
 
